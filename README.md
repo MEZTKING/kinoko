@@ -22,9 +22,41 @@ Anime works without any key (AniList's public API). Films and series need a free
 - `src/lib/store.ts`: the user's library, diary, lists and profile (Zustand, saved to localStorage). Export and import live on the profile page.
 - Japanese animation is taken from AniList and filtered out of TMDB results, so the same show isn't listed twice.
 
-## Next steps
+## Accounts, sync and social (optional)
 
-1. Accounts and a real database (Supabase: auth + Postgres). Replace the store's actions with server actions.
-2. Social: follow people, an activity feed, likes and comments on reviews.
-3. Import from Letterboxd (CSV) and MyAnimeList (XML export).
-4. Mobile app (Expo / React Native) that reuses the same API.
+Without Supabase settings Kinoko runs in guest mode: everything stays in the browser. To switch on accounts:
+
+1. Create a Supabase project.
+2. Run `supabase/migrations/20261205000000_init.sql` in the SQL editor (or `supabase db push` with the CLI).
+3. Under Authentication → URL configuration, add `http://localhost:3000/auth/callback` (and your production URL) as redirect URLs.
+4. Put the project URL and publishable key in `.env.local`.
+
+Signing in merges the guest library into the account. Changes are saved locally first and synced in the background, so the app keeps working offline.
+
+Signed-in members get public profiles (`/u/name`), follows, an activity feed, likes and comments on reviews, and shareable lists. Private profiles are hidden from everyone but their owner by row-level security.
+
+## Import
+
+`/import` reads a Letterboxd export (the `.zip` or single CSVs) or a MyAnimeList export (`.xml` or `.xml.gz`). It matches titles, shows a preview, and only fills gaps: entries you already have are not overwritten.
+
+## Mobile app
+
+`mobile/` is an Expo app that shares the store, sync, social and AniList code with the web app.
+
+```bash
+cd mobile
+npm install
+EXPO_PUBLIC_API_URL=http://<your-computer-ip>:3000 \
+EXPO_PUBLIC_SUPABASE_URL=... EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=... \
+npx expo start
+```
+
+Films and series come through the web app's API, so the TMDB key stays on the server. Without `EXPO_PUBLIC_API_URL` the app runs anime-only and talks to AniList directly.
+
+## Tests
+
+```bash
+npm test          # parsers and sync (vitest)
+npm run test:db   # schema + row-level security against a local Postgres (run as a Postgres superuser)
+node tests/e2e/signed-in.e2e.js   # signed-in browser flows against a fake Supabase (build and start the app with `NEXT_PUBLIC_SUPABASE_URL=https://kinoko-fake.supabase.co` first)
+```

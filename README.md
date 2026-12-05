@@ -53,6 +53,17 @@ npx expo start
 
 Films and series come through the web app's API, so the TMDB key stays on the server. Without `EXPO_PUBLIC_API_URL` the app runs anime-only and talks to AniList directly.
 
+### Building an Android APK yourself
+
+```bash
+cd mobile
+npx expo prebuild --platform android      # generates mobile/android (not committed)
+cd android && ./gradlew assembleRelease   # needs JDK 17+, the Android SDK (platform 37, build-tools 37, NDK 27.1)
+# → android/app/build/outputs/apk/release/app-release.apk
+```
+
+Set the `EXPO_PUBLIC_*` variables before building: they're baked into the APK. A release build is signed with the debug key unless you configure your own keystore (needed for the Play Store).
+
 ## Tests
 
 ```bash

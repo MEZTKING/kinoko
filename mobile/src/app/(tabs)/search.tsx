@@ -1,0 +1,48 @@
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { search } from "../../lib/catalog";
+import { C } from "../../lib/theme";
+import { PosterTile, s, Empty } from "../../components/ui";
+import { Search as SearchIcon } from "../../components/icons";
+import type { MediaCard } from "@/lib/types";
+
+export default function SearchScreen() {
+  const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const cols = width > 700 ? 5 : 3;
+  const tile = (width - 32 - (cols - 1) * 12) / cols;
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<{ term: string; items: MediaCard[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const seq = useRef(0);
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return;
+    const n = ++seq.current;
+    const t = setTimeout(async () => {
+      setBusy(true);
+      const items = await search(term).catch(() => [] as MediaCard[]);
+      if (n === seq.current) { setFound({ term, items }); setBusy(false); }
+    }, 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const results = q.trim().length < 2 ? null : found?.items ?? null;
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg, paddingTop: insets.top + 12 }}>
+      <View style={{ paddingHorizontal: 16 }}>
+        <Text style={s.h1}>Search</Text>
+        <View style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 24, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, paddingHorizontal: 14 }}>
+          <SearchIcon size={18} color={C.faint} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Films, series, anime…" placeholderTextColor={C.faint} autoCorrect={false} returnKeyType="search"
+            accessibilityLabel="Search titles" style={{ flex: 1, height: 48, color: C.ink, fontSize: 16 }} />
+          {busy && <ActivityIndicator color={C.accent} />}
+        </View>
+      </View>
+      <FlatList data={results ?? []} key={cols} numColumns={cols} keyExtractor={(m) => m.kind + m.id}
+        contentContainerStyle={{ padding: 16, gap: 16 }} columnWrapperStyle={{ gap: 12 }} keyboardDismissMode="on-drag"
+        renderItem={({ item }) => <PosterTile m={item} width={tile} />}
+        ListEmptyComponent={results ? <Empty title="No matches" body="Try a shorter title or the original-language name." /> : <Text style={[s.muted, { textAlign: "center", marginTop: 24 }]}>Type at least two letters.</Text>} />
+    </View>
+  );
+}

@@ -84,7 +84,7 @@ async function doFlush() {
   if (!sb || !userId) return;
   const p = loadPending();
   if (!hasPending(p)) { useAuth.getState().set({ sync: "synced", syncError: null }); return; }
-  if (typeof navigator !== "undefined" && !navigator.onLine) { useAuth.getState().set({ sync: "offline" }); return; }
+  if (typeof navigator !== "undefined" && navigator.onLine === false) { useAuth.getState().set({ sync: "offline" }); return; }
   useAuth.getState().set({ sync: "syncing" });
   touchedDuringFlush.clear();
   const st = useStore.getState();
@@ -239,4 +239,8 @@ export function clearLocalAccountData() {
   useStore.getState().reset();
 }
 
-if (typeof window !== "undefined") window.addEventListener("online", () => userId && schedule(100));
+// Browsers only; React Native defines `window` without event listeners.
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("online", () => userId && schedule(100));
+
+/** Let a host (e.g. the mobile app on resume) ask for a sync attempt. */
+export const nudgeSync = () => { if (userId) schedule(100); };

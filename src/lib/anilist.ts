@@ -188,3 +188,16 @@ export async function animeDetail(id: string): Promise<MediaDetail | null> {
     externalLabel: "AniList",
   };
 }
+
+/** AniList entries for a batch of MyAnimeList ids (used by imports). */
+export async function animeByMalIds(ids: number[]): Promise<Record<number, MediaCard & { episodes?: number; genres: string[]; runtime?: number }>> {
+  "use cache";
+  cacheLife("days");
+  const d = await gql<{ Page: { media: (RawCard & { idMal: number; episodes?: number; genres: string[]; duration?: number })[] } }>(
+    `query($ids:[Int]){Page(perPage:50){media(idMal_in:$ids,type:ANIME){${CARD} idMal episodes genres duration}}}`,
+    { ids },
+  );
+  const out: Record<number, MediaCard & { episodes?: number; genres: string[]; runtime?: number }> = {};
+  for (const m of d?.Page.media ?? []) out[m.idMal] = { ...toCard(m), episodes: m.episodes ?? undefined, genres: m.genres, runtime: m.duration ?? undefined };
+  return out;
+}

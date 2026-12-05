@@ -8,10 +8,52 @@ import { Poster } from "./Poster";
 import { Section } from "./Rail";
 import { ReviewBody, fmtDate } from "./MyEntries";
 import { IconHeart } from "./icons";
+import { useAuth } from "@/lib/auth";
+import { getSupabase } from "@/lib/supabase/client";
+import { clearLocalAccountData } from "@/lib/sync";
+import type { ProfileRow } from "@/lib/db";
+
+function AccountEditor({ profile, onDone }: { profile: ProfileRow; onDone: () => void }) {
+  const [f, setF] = useState({ username: profile.username, display_name: profile.display_name, bio: profile.bio, is_private: profile.is_private });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const username = f.username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,20}$/.test(username)) return setErr("Usernames are 3–20 letters, numbers or underscores.");
+    setBusy(true); setErr("");
+    const sb = getSupabase()!;
+    const { data, error } = await sb.from("profiles").update({ ...f, username, display_name: f.display_name.slice(0, 50), bio: f.bio.slice(0, 300) }).eq("id", profile.id).select().single();
+    setBusy(false);
+    if (error) return setErr(error.code === "23505" ? "That username is taken." : error.message);
+    useAuth.getState().set({ profile: data as ProfileRow });
+    useStore.getState().setProfile({ name: (data as ProfileRow).display_name || username, handle: username, bio: (data as ProfileRow).bio });
+    onDone();
+  };
+  const field = "h-11 rounded-lg border border-line bg-surface px-3 text-[16px]";
+  return (
+    <form className="grid flex-1 gap-2 sm:max-w-[460px]" onSubmit={save}>
+      <input id="acct-display" value={f.display_name} onChange={(e) => setF({ ...f, display_name: e.target.value })} placeholder="Display name" aria-label="Display name" className={`${field} text-[18px] font-semibold`} />
+      <label className="flex items-center rounded-lg border border-line bg-surface pl-3 text-faint">@
+        <input id="acct-username" value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} aria-label="Username" className="h-11 flex-1 bg-transparent px-1 text-[16px] text-ink outline-none" />
+      </label>
+      <textarea id="acct-bio" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} rows={2} placeholder="A line about your taste" aria-label="Bio" className="rounded-lg border border-line bg-surface px-3 py-2 text-[16px] placeholder:text-faint" />
+      <label className="flex min-h-11 items-center gap-2 text-[15px]"><input id="acct-private" type="checkbox" checked={f.is_private} onChange={(e) => setF({ ...f, is_private: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent)]" /> Private: only I can see my diary, library and lists</label>
+      {err && <p className="text-[15px] text-bad" role="alert">{err}</p>}
+      <div className="flex gap-2">
+        <button disabled={busy} className="h-11 rounded-lg bg-accent px-5 font-semibold text-accent-ink disabled:opacity-60">{busy ? "Saving…" : "Save"}</button>
+        <button type="button" onClick={onDone} className="h-11 rounded-lg px-4 text-muted">Cancel</button>
+      </div>
+    </form>
+  );
+}
 
 export function ProfileView() {
   const ok = useHydrated();
   const st = useStore();
+  const user = useAuth((s) => s.user);
+  const account = useAuth((s) => s.profile);
+  const syncError = useAuth((s) => s.syncError);
   const [editing, setEditing] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [msg, setMsg] = useState("");
@@ -47,7 +89,9 @@ export function ProfileView() {
         <div className="grid h-20 w-20 shrink-0 place-items-center rounded-full bg-gradient-to-br from-accent to-anime font-display text-[34px] font-extrabold text-accent-ink">
           {(st.profile.name || "?")[0].toUpperCase()}
         </div>
-        {editing ? (
+        {editing && account ? (
+          <AccountEditor profile={account} onDone={() => setEditing(false)} />
+        ) : editing ? (
           <form className="grid flex-1 gap-2 sm:max-w-[460px]" onSubmit={(e) => { e.preventDefault(); setEditing(false); }}>
             <input id="profile-name" value={st.profile.name} onChange={(e) => st.setProfile({ name: e.target.value })} aria-label="Display name" className="h-11 rounded-lg border border-line bg-surface px-3 text-[18px] font-semibold" />
             <input id="profile-handle" value={st.profile.handle} onChange={(e) => st.setProfile({ handle: e.target.value.replace(/[^a-z0-9_]/gi, "").toLowerCase() })} aria-label="Handle" className="h-11 rounded-lg border border-line bg-surface px-3 text-[16px]" />
@@ -57,11 +101,21 @@ export function ProfileView() {
         ) : (
           <div className="flex-1">
             <h1 className="font-display text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">{st.profile.name}</h1>
-            <p className="text-[15px] text-faint">@{st.profile.handle}</p>
+            <p className="text-[15px] text-faint">
+              @{account?.username ?? st.profile.handle}
+              {account && <> · <Link href={`/u/${account.username}`} className="text-muted hover:text-ink">Public profile</Link></>}
+              {account?.is_private && <> · Private</>}
+            </p>
             {st.profile.bio && <p className="mt-1 max-w-[60ch] text-muted">{st.profile.bio}</p>}
           </div>
         )}
-        {!editing && <button onClick={() => setEditing(true)} className="h-11 rounded-lg border border-line px-4 font-medium hover:border-muted">Edit profile</button>}
+        {!editing && (
+          <div className="flex gap-2">
+            <button onClick={() => setEditing(true)} className="h-11 rounded-lg border border-line px-4 font-medium hover:border-muted">Edit profile</button>
+            {user && <button onClick={async () => { await getSupabase()?.auth.signOut(); clearLocalAccountData(); }} className="h-11 rounded-lg px-4 font-medium text-muted hover:text-ink">Sign out</button>}
+            {!user && getSupabase() && <Link href="/signin" className="flex h-11 items-center rounded-lg bg-accent px-4 font-semibold text-accent-ink">Sign in to sync</Link>}
+          </div>
+        )}
       </div>
 
       <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-4">
@@ -102,7 +156,8 @@ export function ProfileView() {
       </Section>
 
       <Section title="Your data">
-        <p className="max-w-[65ch] text-[15px] text-muted">Everything is saved in this browser. Export a backup file to move it to another device or keep it safe.</p>
+        <p className="max-w-[65ch] text-[15px] text-muted">{user ? `Saved to your account (${user.email}) and this browser.` : "Everything is saved in this browser."} Export a backup file any time. <Link href="/import" className="text-accent">Import from Letterboxd or MyAnimeList</Link>.</p>
+        {syncError && <p className="mt-2 text-[15px] text-bad" role="alert">{syncError}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={exportData} className="h-11 rounded-lg bg-raised px-4 font-medium hover:bg-line">Export backup</button>
           <button onClick={() => file.current?.click()} className="h-11 rounded-lg bg-raised px-4 font-medium hover:bg-line">Import backup</button>
@@ -110,7 +165,7 @@ export function ProfileView() {
           {confirmReset ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[15px] text-bad">Erase everything?</span>
-              <button onClick={() => { st.reset(); setConfirmReset(false); setMsg("Library cleared."); }} className="h-11 rounded-lg bg-bad px-4 font-semibold text-black">Yes, erase</button>
+              <button onClick={() => { st.importAll({ profile: st.profile, library: {}, diary: [], lists: [] }); setConfirmReset(false); setMsg("Library cleared."); }} className="h-11 rounded-lg bg-bad px-4 font-semibold text-black">Yes, erase</button>
               <button onClick={() => setConfirmReset(false)} className="h-11 rounded-lg px-3 text-muted">Cancel</button>
             </span>
           ) : (

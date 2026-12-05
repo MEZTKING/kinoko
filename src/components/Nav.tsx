@@ -3,9 +3,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { Logo, IconSearch, IconMenu, IconX } from "./icons";
+import { useAuth } from "@/lib/auth";
+import { supabaseEnabled } from "@/lib/supabase/config";
+import { SyncBadge } from "./AuthProvider";
 
 const LINKS = [
   { href: "/", label: "Discover" },
+  ...(supabaseEnabled ? [{ href: "/feed", label: "Feed" }] : []),
   { href: "/seasonal", label: "Seasonal" },
   { href: "/library", label: "Library" },
   { href: "/diary", label: "Diary" },
@@ -27,6 +31,9 @@ function NavWithPath() {
 
 function NavInner({ path }: { path: string | null }) {
   const router = useRouter();
+  const user = useAuth((s) => s.user);
+  const profile = useAuth((s) => s.profile);
+  const ready = useAuth((s) => s.ready);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const active = (h: string) => (path == null ? false : h === "/" ? path === "/" : path.startsWith(h));
@@ -58,16 +65,21 @@ function NavInner({ path }: { path: string | null }) {
             className="h-10 w-full bg-transparent text-[16px] outline-none placeholder:text-faint" aria-label="Search titles"
           />
         </form>
-        <Link href="/profile" className={`hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-raised font-display text-[15px] font-bold sm:grid ${active("/profile") ? "ring-2 ring-accent" : ""}`} aria-label="Profile">
-          K
-        </Link>
+        {supabaseEnabled && ready && !user ? (
+          <Link href="/signin" className="hidden h-10 shrink-0 items-center rounded-full bg-ink px-4 text-[15px] font-semibold text-bg sm:flex">Sign in</Link>
+        ) : (
+          <Link href="/profile" className={`relative hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-raised font-display text-[15px] font-bold sm:grid ${active("/profile") ? "ring-2 ring-accent" : ""}`} aria-label="Profile">
+            {(profile?.display_name || profile?.username || "K")[0].toUpperCase()}
+            <SyncBadge />
+          </Link>
+        )}
         <button className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
           {open ? <IconX /> : <IconMenu />}
         </button>
       </div>
       {open && (
         <nav className="border-t border-line px-4 py-2 lg:hidden" aria-label="Main mobile">
-          {[...LINKS, { href: "/profile", label: "Profile" }].map((l) => (
+          {[...LINKS, ...(supabaseEnabled ? [{ href: "/members", label: "Members" }, { href: "/import", label: "Import" }] : [{ href: "/import", label: "Import" }]), supabaseEnabled && !user ? { href: "/signin", label: "Sign in" } : { href: "/profile", label: "Profile" }].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
               className={`block rounded-lg px-3 py-3 text-[16px] font-medium ${active(l.href) ? "bg-raised text-ink" : "text-muted"}`}>
               {l.label}

@@ -62,6 +62,8 @@ export interface Profile {
 }
 
 interface State {
+  /** Supabase user id this data belongs to; null for guest data. */
+  owner: string | null;
   profile: Profile;
   library: Record<string, LibraryEntry>;
   diary: DiaryEntry[];
@@ -78,6 +80,9 @@ interface State {
   deleteList: (id: string) => void;
   toggleInList: (id: string, media: MediaSnap) => void;
   importAll: (data: Pick<State, "profile" | "library" | "diary" | "lists">) => void;
+  /** Apply many library patches and diary entries in one write (imports). */
+  bulkApply: (items: { media: MediaSnap; patch: Partial<Omit<LibraryEntry, "key" | "media">> }[], logs: Omit<DiaryEntry, "id" | "createdAt" | "key">[]) => void;
+  setOwner: (owner: string | null) => void;
   reset: () => void;
 }
 
@@ -86,7 +91,11 @@ export const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+export const uid = (): string =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (Number(c) ^ (Math.random() * 16) >> (Number(c) / 4)).toString(16));
+export const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 export function snap(m: MediaCard | MediaDetail): MediaSnap {
   const d = m as MediaDetail;
@@ -100,6 +109,7 @@ export function snap(m: MediaCard | MediaDetail): MediaSnap {
 export const totalUnits = (m: MediaSnap) => (m.kind === "movie" ? 1 : m.episodes ?? 0);
 
 const empty = {
+  owner: null as string | null,
   profile: { name: "You", handle: "you", bio: "" },
   library: {} as Record<string, LibraryEntry>,
   diary: [] as DiaryEntry[],
@@ -177,9 +187,46 @@ export const useStore = create<State>()(
           }),
         })),
       importAll: (data) => set({ profile: data.profile, library: data.library, diary: data.diary, lists: data.lists }),
+      bulkApply: (items, logs) =>
+        set((s) => {
+          const library = { ...s.library };
+          for (const { media, patch } of items) {
+            const key = mediaKey(media);
+            const prev = library[key];
+            library[key] = {
+              ...(prev ?? { key, media, status: "planning" as Status, progress: 0, rating: null, liked: false, favorite: false, rewatches: 0, addedAt: now() }),
+              media: { ...prev?.media, ...media },
+              ...patch,
+              updatedAt: now(),
+            } as LibraryEntry;
+          }
+          const seen = new Set(s.diary.map((d) => `${d.key}|${d.date}`));
+          const diary = [...s.diary];
+          for (const l of logs) {
+            const key = mediaKey(l.media);
+            if (seen.has(`${key}|${l.date}`)) continue;
+            seen.add(`${key}|${l.date}`);
+            diary.push({ ...l, key, id: uid(), createdAt: now() });
+          }
+          return { library, diary };
+        }),
+      setOwner: (owner) => set({ owner }),
       reset: () => set({ ...empty }),
     }),
-    { name: "kinoko-v1", version: 1 },
+    {
+      name: "kinoko-v1",
+      version: 2,
+      // v1 used short random ids; the database needs UUIDs.
+      migrate: (old, version) => {
+        const s = old as State;
+        if (version < 2) {
+          s.owner = null;
+          s.diary = (s.diary ?? []).map((d) => (isUuid(d.id) ? d : { ...d, id: uid() }));
+          s.lists = (s.lists ?? []).map((l) => (isUuid(l.id) ? l : { ...l, id: uid() }));
+        }
+        return s;
+      },
+    },
   ),
 );
 

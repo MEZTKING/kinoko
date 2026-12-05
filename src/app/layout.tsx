@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo, Figtree } from "next/font/google";
 import { Nav } from "@/components/Nav";
+import { AuthProvider } from "@/components/AuthProvider";
 import "./globals.css";
 
 const display = Archivo({ variable: "--font-display", subsets: ["latin"], axes: ["wdth"] });
@@ -17,11 +18,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${display.variable} ${text.variable} h-full antialiased`}>
       <body className="flex min-h-full flex-col font-sans text-[16px] leading-[1.55]">
+        <AuthProvider />
         <Nav />
         <main className="flex-1">{children}</main>
         <footer className="mt-20 border-t border-line">
           <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-3 px-4 py-6 text-[13px] text-faint sm:px-6">
-            <p>Kinoko keeps your library in this browser.</p>
+            <p>Kinoko · Track, rate and share what you watch.</p>
             <p>
               Anime data from <a className="text-muted hover:text-ink" href="https://anilist.co">AniList</a>. Film and series data from{" "}
               <a className="text-muted hover:text-ink" href="https://www.themoviedb.org">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.

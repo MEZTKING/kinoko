@@ -9,6 +9,7 @@ import { Poster, KindTag } from "@/components/Poster";
 import { PosterCard } from "@/components/PosterCard";
 import { TitleActions } from "@/components/TitleActions";
 import { MyEntries } from "@/components/MyEntries";
+import { CommunityReviews } from "@/components/CommunityReviews";
 import { Countdown, LocalTime } from "@/components/Countdown";
 import { Section, Empty } from "@/components/Rail";
 import { IconExternal, IconPlay } from "@/components/icons";
@@ -126,6 +127,7 @@ async function Title({ params }: Props) {
           <div className="mt-8 lg:hidden"><TitleActions media={m} /></div>
 
           <MyEntries mediaKey={mediaKey(m)} />
+          <CommunityReviews mediaKey={mediaKey(m)} />
 
           {m.cast.length > 0 && (
             <Section title={m.kind === "anime" ? "Characters" : "Cast"}>

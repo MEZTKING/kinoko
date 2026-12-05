@@ -143,3 +143,24 @@ export async function tmdbDetail(kind: Exclude<Kind, "anime">, id: string): Prom
     externalLabel: r.imdb_id ? "IMDb" : "TMDB",
   };
 }
+
+const MOVIE_GENRES: Record<number, string> = {
+  28: "Action", 12: "Adventure", 16: "Animation", 35: "Comedy", 80: "Crime", 99: "Documentary", 18: "Drama", 10751: "Family",
+  14: "Fantasy", 36: "History", 27: "Horror", 10402: "Music", 9648: "Mystery", 10749: "Romance", 878: "Science Fiction",
+  10770: "TV Movie", 53: "Thriller", 10752: "War", 37: "Western",
+};
+
+/** Best TMDB film match for a title and year (used by imports). */
+export async function matchMovie(title: string, year?: number): Promise<(MediaCard & { genres: string[] }) | null> {
+  "use cache";
+  cacheLife("days");
+  const pick = async (params: Record<string, string>) => {
+    const d = await tmdb<{ results: Raw[] }>("/search/movie", { query: title, include_adult: "false", ...params });
+    const rs = d?.results ?? [];
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return rs.find((r) => norm(r.title ?? "") === norm(title)) ?? rs[0];
+  };
+  const r = (year ? await pick({ year: String(year) }) : undefined) ?? (await pick({}));
+  if (!r) return null;
+  return { ...toCard(r, "movie"), genres: (r.genre_ids ?? []).map((g) => MOVIE_GENRES[g]).filter(Boolean) };
+}

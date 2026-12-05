@@ -1,36 +1,30 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Kinoko
 
-## Getting Started
+A diary for everything you watch: films, series and anime in one place.
 
-First, run the development server:
+- **Letterboxd-style:** half-star ratings, a dated diary with rewatches and reviews (with spoiler hiding), likes, a top four, and ranked or unranked lists.
+- **MyAnimeList / AniList-style:** episode progress, the five statuses (Watching, Completed, Watchlist, On hold, Dropped), a seasonal chart, airing countdowns, and stats.
+
+## Run it
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+cp .env.example .env.local   # add your TMDB key to switch on films and series
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Anime works without any key (AniList's public API). Films and series need a free TMDB key.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it's built
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Next.js 16 (App Router, Cache Components) + Tailwind 4 + TypeScript
+- `src/lib/anilist.ts`, `src/lib/tmdb.ts`: server-side API clients, cached with `"use cache"`. The TMDB key never reaches the browser.
+- `src/lib/store.ts`: the user's library, diary, lists and profile (Zustand, saved to localStorage). Export and import live on the profile page.
+- Japanese animation is taken from AniList and filtered out of TMDB results, so the same show isn't listed twice.
 
-## Learn More
+## Next steps
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Accounts and a real database (Supabase: auth + Postgres). Replace the store's actions with server actions.
+2. Social: follow people, an activity feed, likes and comments on reviews.
+3. Import from Letterboxd (CSV) and MyAnimeList (XML export).
+4. Mobile app (Expo / React Native) that reuses the same API.

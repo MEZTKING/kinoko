@@ -1,0 +1,80 @@
+"use client";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { Logo, IconSearch, IconMenu, IconX } from "./icons";
+
+const LINKS = [
+  { href: "/", label: "Discover" },
+  { href: "/seasonal", label: "Seasonal" },
+  { href: "/library", label: "Library" },
+  { href: "/diary", label: "Diary" },
+  { href: "/lists", label: "Lists" },
+  { href: "/stats", label: "Stats" },
+];
+
+export function Nav() {
+  return (
+    <Suspense fallback={<NavInner path={null} />}>
+      <NavWithPath />
+    </Suspense>
+  );
+}
+
+function NavWithPath() {
+  return <NavInner path={usePathname()} />;
+}
+
+function NavInner({ path }: { path: string | null }) {
+  const router = useRouter();
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const active = (h: string) => (path == null ? false : h === "/" ? path === "/" : path.startsWith(h));
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const v = q.trim();
+    if (v) { router.push(`/search?q=${encodeURIComponent(v)}`); setOpen(false); }
+  };
+  return (
+    <header className="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-[1240px] items-center gap-3 px-4 sm:px-6">
+        <Link href="/" className="flex shrink-0 items-center gap-2" aria-label="Kinoko home">
+          <Logo />
+          <span className="font-display text-[21px] font-extrabold tracking-tight">kinoko</span>
+        </Link>
+        <nav className="ml-4 hidden items-center gap-0.5 lg:flex" aria-label="Main">
+          {LINKS.map((l) => (
+            <Link key={l.href} href={l.href}
+              className={`rounded-lg px-3 py-2 text-[15px] font-medium ${active(l.href) ? "text-ink" : "text-muted hover:text-ink"}`}>
+              {l.label}
+              {active(l.href) && <span className="mx-auto mt-0.5 block h-0.5 w-4 rounded bg-accent" />}
+            </Link>
+          ))}
+        </nav>
+        <form onSubmit={submit} role="search" className="ml-auto flex w-full max-w-[300px] items-center gap-2 rounded-full border border-line bg-surface px-3.5 focus-within:border-accent/70">
+          <IconSearch className="shrink-0 text-faint" />
+          <input
+            id="global-search" value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Films, series, anime…"
+            className="h-10 w-full bg-transparent text-[16px] outline-none placeholder:text-faint" aria-label="Search titles"
+          />
+        </form>
+        <Link href="/profile" className={`hidden h-9 w-9 shrink-0 place-items-center rounded-full bg-raised font-display text-[15px] font-bold sm:grid ${active("/profile") ? "ring-2 ring-accent" : ""}`} aria-label="Profile">
+          K
+        </Link>
+        <button className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
+          {open ? <IconX /> : <IconMenu />}
+        </button>
+      </div>
+      {open && (
+        <nav className="border-t border-line px-4 py-2 lg:hidden" aria-label="Main mobile">
+          {[...LINKS, { href: "/profile", label: "Profile" }].map((l) => (
+            <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
+              className={`block rounded-lg px-3 py-3 text-[16px] font-medium ${active(l.href) ? "bg-raised text-ink" : "text-muted"}`}>
+              {l.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </header>
+  );
+}

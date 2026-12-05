@@ -1,26 +1,56 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+  Kinoko — a film-and-anime diary.
+  Night-cinema ground, poster-first grids, one coral accent (the mushroom cap).
+  Each medium has its own quiet signal colour: film amber, series sky, anime violet.
+*/
+@theme {
+  --color-bg: #0c0e13;
+  --color-surface: #151922;
+  --color-raised: #1d2230;
+  --color-line: #262d3b;
+  --color-ink: #eef1f6;
+  --color-muted: #96a0b3;
+  --color-faint: #687389;
+  --color-accent: #ff6247;
+  --color-accent-ink: #1b0a06;
+  --color-film: #f6b93b;
+  --color-series: #5cb8ff;
+  --color-anime: #b98cff;
+  --color-good: #4fd18b;
+  --color-warn: #f6b93b;
+  --color-bad: #ff5d6c;
+  --font-sans: var(--font-text), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display), ui-sans-serif, system-ui, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html { color-scheme: dark; background: var(--color-bg); }
+body { background: var(--color-bg); color: var(--color-ink); overflow-x: clip; }
+* { min-width: 0; }
+::selection { background: color-mix(in oklab, var(--color-accent) 45%, transparent); }
+
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; border-radius: 6px; }
+
+.rail { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(118px, 15vw, 168px); gap: 14px;
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px; }
+.rail::-webkit-scrollbar { display: none; }
+.rail > * { scroll-snap-align: start; }
+
+.poster-grid { display: grid; gap: 16px 14px; grid-template-columns: repeat(auto-fill, minmax(min(132px, 42%), 1fr)); }
+
+.fade-in { animation: fade .35s ease both; }
+@keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.skeleton { background: linear-gradient(100deg, var(--color-surface) 30%, var(--color-raised) 50%, var(--color-surface) 70%);
+  background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-in, .skeleton { animation: none; }
+  * { scroll-behavior: auto !important; }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+.prose-review { white-space: pre-line; overflow-wrap: anywhere; }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+input[type="range"] { accent-color: var(--color-accent); }

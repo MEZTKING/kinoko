@@ -1,0 +1,197 @@
+"use client";
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import { useEffect, useState } from "react";
+import { mediaKey, type MediaSnap, type MediaDetail, type MediaCard } from "./types";
+
+export type Status = "watching" | "completed" | "planning" | "paused" | "dropped";
+
+export const STATUS_LABEL: Record<Status, string> = {
+  watching: "Watching",
+  completed: "Completed",
+  planning: "Watchlist",
+  paused: "On hold",
+  dropped: "Dropped",
+};
+export const STATUS_ORDER: Status[] = ["watching", "completed", "planning", "paused", "dropped"];
+
+export interface LibraryEntry {
+  key: string;
+  media: MediaSnap;
+  status: Status;
+  progress: number;
+  /** 1–10, shown as half-stars (2 = ★, 9 = ★★★★½) */
+  rating: number | null;
+  liked: boolean;
+  favorite: boolean;
+  rewatches: number;
+  addedAt: string;
+  updatedAt: string;
+  completedAt?: string;
+}
+
+export interface DiaryEntry {
+  id: string;
+  key: string;
+  media: MediaSnap;
+  /** YYYY-MM-DD local date */
+  date: string;
+  rating: number | null;
+  liked: boolean;
+  rewatch: boolean;
+  review: string;
+  spoiler: boolean;
+  episode?: number;
+  createdAt: string;
+}
+
+export interface UserList {
+  id: string;
+  name: string;
+  description: string;
+  ranked: boolean;
+  items: MediaSnap[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Profile {
+  name: string;
+  handle: string;
+  bio: string;
+}
+
+interface State {
+  profile: Profile;
+  library: Record<string, LibraryEntry>;
+  diary: DiaryEntry[];
+  lists: UserList[];
+  setProfile: (p: Partial<Profile>) => void;
+  upsert: (media: MediaSnap, patch: Partial<Omit<LibraryEntry, "key" | "media">>) => void;
+  remove: (key: string) => void;
+  bumpProgress: (key: string, delta: number) => void;
+  log: (e: Omit<DiaryEntry, "id" | "createdAt" | "key">) => void;
+  updateLog: (id: string, patch: Partial<DiaryEntry>) => void;
+  deleteLog: (id: string) => void;
+  createList: (name: string, description?: string, ranked?: boolean) => string;
+  updateList: (id: string, patch: Partial<Pick<UserList, "name" | "description" | "ranked" | "items">>) => void;
+  deleteList: (id: string) => void;
+  toggleInList: (id: string, media: MediaSnap) => void;
+  importAll: (data: Pick<State, "profile" | "library" | "diary" | "lists">) => void;
+  reset: () => void;
+}
+
+const now = () => new Date().toISOString();
+export const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+
+export function snap(m: MediaCard | MediaDetail): MediaSnap {
+  const d = m as MediaDetail;
+  return {
+    kind: m.kind, id: m.id, title: m.title, year: m.year, poster: m.poster, score: m.score, format: m.format,
+    runtime: d.runtime, episodes: d.episodes, genres: d.genres,
+  };
+}
+
+/** Total units a title has: movies count as one. */
+export const totalUnits = (m: MediaSnap) => (m.kind === "movie" ? 1 : m.episodes ?? 0);
+
+const empty = {
+  profile: { name: "You", handle: "you", bio: "" },
+  library: {} as Record<string, LibraryEntry>,
+  diary: [] as DiaryEntry[],
+  lists: [] as UserList[],
+};
+
+export const useStore = create<State>()(
+  persist(
+    (set, get) => ({
+      ...empty,
+      setProfile: (p) => set((s) => ({ profile: { ...s.profile, ...p } })),
+      upsert: (media, patch) =>
+        set((s) => {
+          const key = mediaKey(media);
+          const prev = s.library[key];
+          const base: LibraryEntry = prev ?? {
+            key, media, status: "planning", progress: 0, rating: null, liked: false, favorite: false, rewatches: 0,
+            addedAt: now(), updatedAt: now(),
+          };
+          const next: LibraryEntry = { ...base, media: { ...base.media, ...media }, ...patch, updatedAt: now() };
+          const total = totalUnits(next.media);
+          if (patch.status === "completed") {
+            if (total) next.progress = total;
+            next.completedAt ??= now();
+          }
+          if (total && next.progress >= total && next.status === "watching") {
+            next.progress = total;
+            next.status = "completed";
+            next.completedAt ??= now();
+          }
+          return { library: { ...s.library, [key]: next } };
+        }),
+      remove: (key) =>
+        set((s) => {
+          const lib = { ...s.library };
+          delete lib[key];
+          return { library: lib };
+        }),
+      bumpProgress: (key, delta) => {
+        const e = get().library[key];
+        if (!e) return;
+        const total = totalUnits(e.media);
+        const progress = Math.max(0, total ? Math.min(total, e.progress + delta) : e.progress + delta);
+        get().upsert(e.media, { progress, status: e.status === "planning" && progress > 0 ? "watching" : e.status });
+      },
+      log: (e) => {
+        const key = mediaKey(e.media);
+        set((s) => ({ diary: [{ ...e, key, id: uid(), createdAt: now() }, ...s.diary] }));
+        const lib = get().library[key];
+        const isMovie = e.media.kind === "movie";
+        get().upsert(e.media, {
+          rating: e.rating ?? lib?.rating ?? null,
+          liked: e.liked || (lib?.liked ?? false),
+          ...(isMovie ? { status: "completed" as Status } : {}),
+          ...(!isMovie && !lib ? { status: "watching" as Status } : {}),
+          ...(e.rewatch && lib ? { rewatches: lib.rewatches + 1 } : {}),
+        });
+      },
+      updateLog: (id, patch) => set((s) => ({ diary: s.diary.map((d) => (d.id === id ? { ...d, ...patch } : d)) })),
+      deleteLog: (id) => set((s) => ({ diary: s.diary.filter((d) => d.id !== id) })),
+      createList: (name, description = "", ranked = false) => {
+        const id = uid();
+        set((s) => ({ lists: [{ id, name, description, ranked, items: [], createdAt: now(), updatedAt: now() }, ...s.lists] }));
+        return id;
+      },
+      updateList: (id, patch) =>
+        set((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, ...patch, updatedAt: now() } : l)) })),
+      deleteList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id) })),
+      toggleInList: (id, media) =>
+        set((s) => ({
+          lists: s.lists.map((l) => {
+            if (l.id !== id) return l;
+            const has = l.items.some((i) => mediaKey(i) === mediaKey(media));
+            return { ...l, updatedAt: now(), items: has ? l.items.filter((i) => mediaKey(i) !== mediaKey(media)) : [...l.items, media] };
+          }),
+        })),
+      importAll: (data) => set({ profile: data.profile, library: data.library, diary: data.diary, lists: data.lists }),
+      reset: () => set({ ...empty }),
+    }),
+    { name: "kinoko-v1", version: 1 },
+  ),
+);
+
+/** True once the persisted store has loaded in the browser. Avoids hydration mismatches. */
+export function useHydrated() {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    if (useStore.persist.hasHydrated()) setOk(true);
+    return useStore.persist.onFinishHydration(() => setOk(true));
+  }, []);
+  return ok;
+}
+
+export const stars = (r: number | null | undefined) =>
+  r == null ? "" : "★".repeat(Math.floor(r / 2)) + (r % 2 ? "½" : "");

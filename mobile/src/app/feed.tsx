@@ -19,7 +19,7 @@ function Card({ r, liked: initial, me }: { r: ReviewRow; liked: boolean; me: str
   };
   return (
     <View style={{ flexDirection: "row", gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.line }}>
-      <Link href={mediaHref(r.media) as Href} asChild><Pressable><Poster m={r.media} width={60} /></Pressable></Link>
+      <Link href={mediaHref(r.media) as Href} asChild><Pressable accessibilityRole="link" accessibilityLabel={r.media.title}><Poster m={r.media} width={60} /></Pressable></Link>
       <View style={{ flex: 1, gap: 3 }}>
         <Text style={{ color: C.muted, fontSize: 13 }}><Text style={{ color: C.ink, fontWeight: "700" }}>{displayName(r.profiles)}</Text> {r.rewatch ? "rewatched" : r.review ? "reviewed" : "watched"}</Text>
         <Text style={{ color: C.ink, fontSize: 16, fontWeight: "700" }} numberOfLines={2}>{r.media.title}</Text>

@@ -56,7 +56,7 @@ export default function Discover() {
               const total = totalUnits(e.media);
               return (
                 <View key={e.key} style={{ flexDirection: "row", gap: 12, backgroundColor: C.surface, borderRadius: 12, padding: 10, alignItems: "center" }}>
-                  <Link href={mediaHref(e.media) as Href} asChild><Pressable><Poster m={e.media} width={52} /></Pressable></Link>
+                  <Link href={mediaHref(e.media) as Href} asChild><Pressable accessibilityRole="link" accessibilityLabel={e.media.title}><Poster m={e.media} width={52} /></Pressable></Link>
                   <View style={{ flex: 1, gap: 6 }}>
                     <Text style={{ color: C.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={2}>{e.media.title}</Text>
                     <Text style={{ color: C.muted, fontSize: 13 }}>Episode {e.progress} of {total || "?"}</Text>

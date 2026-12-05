@@ -69,7 +69,7 @@ async function Chart({ searchParams }: Props) {
 function SeasonCard({ m }: { m: SeasonalItem }) {
   return (
     <article className="flex overflow-hidden rounded-xl bg-surface">
-      <Link href={mediaHref(m)} className="relative w-[120px] shrink-0 sm:w-[136px]">
+      <Link href={mediaHref(m)} tabIndex={-1} aria-hidden className="relative w-[120px] shrink-0 sm:w-[136px]">
         {m.poster && <img src={m.poster} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />}
         {m.nextEpisode && (
           <span className="absolute inset-x-0 bottom-0 bg-black/75 px-2 py-1 text-[12px] font-semibold text-good">

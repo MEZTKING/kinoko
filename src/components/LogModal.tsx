@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Modal } from "./Modal";
 import { StarRating } from "./StarRating";
 import { IconHeart } from "./icons";
-import { useStore, today, type DiaryEntry } from "@/lib/store";
+import { useStore, today, isFilmLike, type DiaryEntry } from "@/lib/store";
 import { mediaKey, type MediaSnap } from "@/lib/types";
 
 export function LogModal({ media, open, onClose, edit }: { media: MediaSnap; open: boolean; onClose: () => void; edit?: DiaryEntry }) {
@@ -17,15 +17,15 @@ export function LogModal({ media, open, onClose, edit }: { media: MediaSnap; ope
 function LogForm({ media, onDone, edit }: { media: MediaSnap; onDone: () => void; edit?: DiaryEntry }) {
   const key = mediaKey(media);
   const lib = useStore((s) => s.library[key]);
-  const priorLogs = useStore((s) => s.diary.filter((d) => d.key === key).length);
   const log = useStore((s) => s.log);
   const updateLog = useStore((s) => s.updateLog);
-  const isSeries = media.kind !== "movie";
+  const isSeries = !isFilmLike(media);
 
   const [date, setDate] = useState(edit?.date ?? today());
   const [rating, setRating] = useState<number | null>(edit ? edit.rating : lib?.rating ?? null);
   const [liked, setLiked] = useState(edit?.liked ?? lib?.liked ?? false);
-  const [rewatch, setRewatch] = useState(edit?.rewatch ?? (priorLogs > 0 || (lib?.status === "completed" && media.kind === "movie")));
+  // Logging episodes of a first watch isn't a rewatch; logging something you've already finished is.
+  const [rewatch, setRewatch] = useState(edit?.rewatch ?? lib?.status === "completed");
   const [review, setReview] = useState(edit?.review ?? "");
   const [spoiler, setSpoiler] = useState(edit?.spoiler ?? false);
   const [episode, setEpisode] = useState<string>(edit?.episode ? String(edit.episode) : isSeries && lib?.progress ? String(lib.progress) : "");
@@ -48,14 +48,15 @@ function LogForm({ media, onDone, edit }: { media: MediaSnap; onDone: () => void
         </label>
         {isSeries && (
           <label className="grid gap-1 text-[14px] text-muted">
-            Up to episode
+            Watched up to episode
             <input id="log-episode" type="number" min={1} max={media.episodes || undefined} value={episode} onChange={(e) => setEpisode(e.target.value)}
-              placeholder="Whole season" className="h-11 w-[9.5em] rounded-lg border border-line bg-bg px-3 text-[16px] text-ink" />
+              placeholder="All (finished)" aria-describedby="log-episode-help" className="h-11 w-[9.5em] rounded-lg border border-line bg-bg px-3 text-[16px] text-ink" />
           </label>
         )}
       </div>
+      {isSeries && <p id="log-episode-help" className="-mt-2 text-[13px] text-muted">Leave the episode empty if you finished it.{media.episodes ? ` It has ${media.episodes} episodes.` : ""}</p>}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <StarRating value={rating} onChange={setRating} />
+        <StarRating value={rating} onChange={setRating} label={`Rating for ${media.title}`} />
         <button type="button" onClick={() => setLiked((l) => !l)} aria-pressed={liked}
           className={`flex h-11 items-center gap-2 rounded-lg border px-3 text-[15px] ${liked ? "border-accent/60 text-accent" : "border-line text-muted hover:text-ink"}`}>
           <IconHeart filled={liked} /> {liked ? "Liked" : "Like"}

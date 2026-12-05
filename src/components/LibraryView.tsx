@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { useStore, useHydrated, STATUS_LABEL, STATUS_ORDER, totalUnits, type Status, type LibraryEntry } from "@/lib/store";
+import { useStore, useHydrated, isFilmLike, STATUS_LABEL, STATUS_ORDER, totalUnits, type Status, type LibraryEntry } from "@/lib/store";
 import { mediaHref, type Kind } from "@/lib/types";
 import { PosterCard } from "./PosterCard";
 import { Poster, KindTag } from "./Poster";
@@ -56,9 +56,9 @@ export function LibraryView() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <label className="flex h-10 w-full max-w-[260px] items-center gap-2 rounded-lg border border-line bg-surface px-3">
+        <label className="flex h-10 w-full max-w-[260px] items-center gap-2 rounded-lg border border-line bg-surface px-3 focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/60">
           <IconSearch size={16} className="text-faint" />
-          <input id="library-filter" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by title" className="w-full bg-transparent text-[16px] outline-none placeholder:text-faint" />
+          <input id="library-filter" aria-label="Filter your library by title" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by title" className="w-full bg-transparent text-[16px] outline-none placeholder:text-faint" />
         </label>
         <label className="ml-auto flex items-center gap-2 text-[14px] text-muted">
           Sort
@@ -94,24 +94,24 @@ function Row({ e }: { e: LibraryEntry }) {
   const upsert = useStore((s) => s.upsert);
   const bump = useStore((s) => s.bumpProgress);
   const total = totalUnits(e.media);
-  const series = e.media.kind !== "movie";
+  const series = !isFilmLike(e.media);
   return (
     <li className="grid grid-cols-[52px_minmax(0,1fr)] items-center gap-x-4 gap-y-2 bg-surface/50 p-3 sm:grid-cols-[52px_minmax(0,1fr)_auto_auto]">
-      <Link href={mediaHref(e.media)} className="row-span-2 sm:row-span-1"><Poster src={e.media.poster} title={e.media.title} kind={e.media.kind} /></Link>
+      <Link href={mediaHref(e.media)} aria-label={e.media.title} className="row-span-2 sm:row-span-1"><Poster src={e.media.poster} title={e.media.title} kind={e.media.kind} /></Link>
       <div>
         <Link href={mediaHref(e.media)} className="line-clamp-1 font-medium hover:text-accent">{e.media.title}</Link>
         <p className="flex flex-wrap gap-x-2 text-[13px] text-faint"><KindTag kind={e.media.kind} format={e.media.format} />{e.media.year}<span>{STATUS_LABEL[e.status]}</span></p>
       </div>
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 sm:contents">
         {series ? (
-          <div className="flex items-center gap-2 sm:w-[170px]">
+          <div className="flex w-full items-center gap-2 sm:w-[170px]">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-raised"><div className="h-full bg-good" style={{ width: total ? `${(e.progress / total) * 100}%` : "0%" }} /></div>
             <span className="w-[4.5em] text-right text-[13px] tabular-nums text-muted">{e.progress}/{total || "?"}</span>
             <button onClick={() => bump(e.key, 1)} disabled={!!total && e.progress >= total} aria-label={`Add an episode to ${e.media.title}`}
-              className="grid h-9 w-9 place-items-center rounded-lg bg-raised hover:bg-accent hover:text-accent-ink disabled:opacity-30"><IconPlus size={15} /></button>
+              className="grid h-11 w-11 place-items-center rounded-lg bg-raised sm:h-9 sm:w-9 hover:bg-accent hover:text-accent-ink disabled:opacity-30"><IconPlus size={15} /></button>
           </div>
         ) : <div className="hidden sm:block sm:w-[170px]" />}
-        <StarRating size={20} value={e.rating} onChange={(r) => upsert(e.media, { rating: r })} />
+        <StarRating size={26} value={e.rating} onChange={(r) => upsert(e.media, { rating: r })} label={`Rating for ${e.media.title}`} />
       </div>
     </li>
   );

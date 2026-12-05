@@ -102,6 +102,9 @@ async function Title({ params }: Props) {
             </div>
           )}
 
+          {/* On small screens the actions come right after the title, not after the synopsis and cast. */}
+          <div className="mt-6 lg:hidden"><TitleActions media={m} /></div>
+
           {m.tagline && <p className="mt-6 font-display text-[15px] font-semibold uppercase tracking-wide text-muted">{m.tagline}</p>}
           <div className="prose-review mt-3 max-w-[68ch] text-[17px] leading-[1.65] text-ink/90">{m.overview || "No synopsis yet."}</div>
 
@@ -124,7 +127,6 @@ async function Title({ params }: Props) {
             </a>
           )}
 
-          <div className="mt-8 lg:hidden"><TitleActions media={m} /></div>
 
           <MyEntries mediaKey={mediaKey(m)} />
           <CommunityReviews mediaKey={mediaKey(m)} />

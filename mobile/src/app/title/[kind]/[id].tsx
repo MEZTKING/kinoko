@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Switch, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import { isRealDate } from "@/lib/dates";
 import { detail } from "../../../lib/catalog";
 import { C, KIND_COLOR, STATUS_COLOR } from "../../../lib/theme";
 import { Button, Chip, Poster, PosterTile, SectionTitle, Stars, s, Empty, ProgressBar } from "../../../components/ui";
@@ -24,10 +25,10 @@ function LogSheet({ media, onClose }: { media: MediaSnap; onClose: () => void })
   const [rewatch, setRewatch] = useState(prior);
   const [spoiler, setSpoiler] = useState(false);
   const [review, setReview] = useState("");
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && date <= today();
+  const valid = isRealDate(date) && date <= today();
   return (
     <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: C.surface }}>
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: C.surface }}>
         <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }} keyboardShouldPersistTaps="handled">
           <Text style={[s.h1, { fontSize: 24 }]}>Log {media.title}</Text>
           <View style={{ gap: 6 }}>

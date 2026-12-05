@@ -20,7 +20,7 @@ export default function SearchScreen() {
   useEffect(() => {
     const term = q.trim();
     const n = ++seq.current;
-    if (term.length < 2) { setBusy(false); return; }
+    if (term.length < 2) return;
     const t = setTimeout(async () => {
       setBusy(true);
       const items = await search(term).catch(() => null);
@@ -37,7 +37,7 @@ export default function SearchScreen() {
           <SearchIcon size={18} color={C.faint} />
           <TextInput value={q} onChangeText={setQ} placeholder="Films, series, anime…" placeholderTextColor={C.faint} autoCorrect={false} returnKeyType="search"
             accessibilityLabel="Search titles" style={{ flex: 1, height: 48, color: C.ink, fontSize: 16 }} />
-          {busy && <ActivityIndicator color={C.accent} />}
+          {busy && q.trim().length >= 2 && <ActivityIndicator color={C.accent} />}
         </View>
       </View>
       <FlatList data={results ?? []} key={cols} numColumns={cols} keyExtractor={(m) => m.kind + m.id}

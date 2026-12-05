@@ -33,7 +33,7 @@ export function ListModal({ media, open, onClose }: { media: MediaSnap; open: bo
       </ul>
       <form className="mt-4 flex gap-2 border-t border-line pt-4"
         onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (!n) return; const id = create(n); toggle(id, media); setName(""); }}>
-        <input id="new-list-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New list name"
+        <input id="new-list-name" aria-label="New list name" value={name} onChange={(e) => setName(e.target.value)} placeholder="New list name"
           className="h-11 flex-1 rounded-lg border border-line bg-bg px-3 text-[16px] placeholder:text-faint" />
         <button className="flex h-11 items-center gap-1.5 rounded-lg bg-raised px-4 font-medium hover:bg-line"><IconPlus size={16} /> Create</button>
       </form>

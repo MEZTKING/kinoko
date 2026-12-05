@@ -49,7 +49,7 @@ export function HomeYou() {
               const total = totalUnits(e.media);
               return (
                 <div key={e.key} className="flex gap-3 rounded-xl bg-surface p-2.5">
-                  <Link href={mediaHref(e.media)} className="w-[62px] shrink-0"><Poster src={e.media.poster} title={e.media.title} kind={e.media.kind} /></Link>
+                  <Link href={mediaHref(e.media)} className="w-[62px] shrink-0" aria-label={e.media.title}><Poster src={e.media.poster} title={e.media.title} kind={e.media.kind} /></Link>
                   <div className="flex min-w-0 flex-1 flex-col">
                     <Link href={mediaHref(e.media)} className="line-clamp-2 font-medium leading-snug hover:text-accent">{e.media.title}</Link>
                     <p className="mt-auto text-[14px] tabular-nums text-muted">Episode {e.progress} of {total || "?"}</p>
@@ -71,7 +71,7 @@ export function HomeYou() {
         <Section title="Recently logged" href="/diary" hrefLabel="Diary">
           <div className="rail">
             {recent.map((d) => (
-              <Link key={d.id} href={mediaHref(d.media)} className="group">
+              <Link key={d.id} href={mediaHref(d.media)} className="group" aria-label={d.media.title}>
                 <Poster src={d.media.poster} title={d.media.title} kind={d.media.kind} className="group-hover:ring-2 group-hover:ring-accent/80" />
                 <p className="mt-1.5 flex items-center gap-1.5 text-[13px]">
                   <span className="text-accent">{stars(d.rating)}</span>

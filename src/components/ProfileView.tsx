@@ -127,7 +127,7 @@ export function ProfileView() {
       <Section title="Top four" aside={<span className="text-faint">Pick from any title page</span>}>
         <div className="grid grid-cols-4 gap-3 sm:max-w-[720px]">
           {Array.from({ length: 4 }, (_, i) => favs[i] ? (
-            <Link key={favs[i].key} href={mediaHref(favs[i].media)} className="group"><Poster src={favs[i].media.poster} title={favs[i].media.title} kind={favs[i].media.kind} className="group-hover:ring-2 group-hover:ring-accent" /></Link>
+            <Link key={favs[i].key} href={mediaHref(favs[i].media)} className="group" aria-label={favs[i].media.title}><Poster src={favs[i].media.poster} title={favs[i].media.title} kind={favs[i].media.kind} className="group-hover:ring-2 group-hover:ring-accent" /></Link>
           ) : <div key={i} className="aspect-[2/3] rounded-[6px] border border-dashed border-line" />)}
         </div>
       </Section>
@@ -137,7 +137,7 @@ export function ProfileView() {
           <ul className="divide-y divide-line">
             {reviews.map((d) => (
               <li key={d.id} className="grid grid-cols-[64px_minmax(0,1fr)] gap-4 py-4">
-                <Link href={mediaHref(d.media)}><Poster src={d.media.poster} title={d.media.title} kind={d.media.kind} /></Link>
+                <Link href={mediaHref(d.media)} aria-label={d.media.title}><Poster src={d.media.poster} title={d.media.title} kind={d.media.kind} /></Link>
                 <div>
                   <p className="flex flex-wrap items-baseline gap-x-2">
                     <Link href={mediaHref(d.media)} className="font-display text-[17px] font-bold hover:text-accent">{d.media.title}</Link>

@@ -68,7 +68,7 @@ describe("sync", () => {
   it("adds guest data to the account on first sign-in", async () => {
     const st = useStore.getState();
     st.upsert(anime("1"), { status: "watching", progress: 3, rating: 8 });
-    st.log({ media: anime("1"), date: "2026-12-01", rating: 8, liked: true, rewatch: false, review: "Good", spoiler: false });
+    st.log({ media: anime("1"), date: "2026-12-01", rating: 8, liked: true, rewatch: false, review: "Good", spoiler: false, episode: 3 });
     const listId = st.createList("Faves");
     useStore.getState().toggleInList(listId, anime("1"));
     const fake = fakeSupabase();

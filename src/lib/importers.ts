@@ -33,14 +33,8 @@ export interface LbList { name: string; description: string; items: { title: str
 export interface LbExport { films: LbFilm[]; lists: LbList[]; files: string[] }
 
 const lbRating = (v: string) => { const n = parseFloat(v); return n > 0 ? Math.min(10, Math.max(1, Math.round(n * 2))) : null; };
-const ISO = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar date (rejects MAL's 0000-00-00 and partial dates like 2021-00-00, and 2025-02-31). */
-export const isRealDate = (v: string) => {
-  if (!ISO.test(v) || v < "1900-01-01") return false;
-  const d = new Date(v + "T00:00:00Z");
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
-};
-
+import { isRealDate } from "./dates";
+export { isRealDate };
 // Limits so a crafted file can't freeze the tab.
 const MAX_FILE = 100_000_000, MAX_INFLATED = 300_000_000, MAX_ENTRIES = 5000;
 const tooBig = () => new Error("That file is too large to import.");
@@ -147,7 +141,7 @@ export async function readMal(file: File): Promise<MalEntry[]> {
   }
   const t = (block: string, tag: string) => {
     const m = block.match(new RegExp(`<${tag}>\\s*(?:<!\\[CDATA\\[([\\s\\S]*?)\\]\\]>|([^<]*))\\s*</${tag}>`));
-    return decodeXml((m?.[1] ?? m?.[2] ?? "").trim());
+    return decodeXml(m?.[1] ?? m?.[2] ?? "").trim();
   };
   const date = (v: string) => (isRealDate(v) ? v : undefined);
   return anime.map((a) => {

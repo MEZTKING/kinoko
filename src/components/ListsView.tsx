@@ -36,7 +36,7 @@ export function ListsView() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="font-display text-[clamp(32px,4.6vw,48px)] font-extrabold leading-none tracking-[-0.02em]">Lists</h1>
         <form className="flex w-full max-w-[420px] gap-2" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (n) router.push(`/lists/${create(n)}`); }}>
-          <input id="list-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name a new list"
+          <input id="list-name" aria-label="New list name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name a new list"
             className="h-11 flex-1 rounded-lg border border-line bg-surface px-3 text-[16px] placeholder:text-faint" />
           <button className="flex h-11 items-center gap-1.5 rounded-lg bg-accent px-4 font-semibold text-accent-ink"><IconPlus size={16} /> Create</button>
         </form>
@@ -85,8 +85,8 @@ export function ListDetail({ id }: { id: string }) {
       <Link href="/lists" className="text-[14px] text-muted hover:text-ink">← Lists</Link>
       {editing ? (
         <form className="mt-3 grid max-w-[640px] gap-3" onSubmit={(e) => { e.preventDefault(); setEditing(false); }}>
-          <input id="list-edit-name" value={l.name} onChange={(e) => update(l.id, { name: e.target.value })} className="h-12 rounded-lg border border-line bg-surface px-3 font-display text-[22px] font-bold" />
-          <textarea id="list-edit-desc" value={l.description} onChange={(e) => update(l.id, { description: e.target.value })} rows={3} placeholder="What ties this list together?"
+          <input id="list-edit-name" aria-label="List name" value={l.name} onChange={(e) => update(l.id, { name: e.target.value })} className="h-12 rounded-lg border border-line bg-surface px-3 font-display text-[22px] font-bold" />
+          <textarea id="list-edit-desc" aria-label="List description" value={l.description} onChange={(e) => update(l.id, { description: e.target.value })} rows={3} placeholder="What ties this list together?"
             className="rounded-lg border border-line bg-surface px-3 py-2 text-[16px] placeholder:text-faint" />
           <label className="flex min-h-11 items-center gap-2"><input id="list-ranked" type="checkbox" checked={l.ranked} onChange={(e) => update(l.id, { ranked: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent)]" /> Ranked list (show numbers and let me reorder)</label>
           <div className="flex gap-2">

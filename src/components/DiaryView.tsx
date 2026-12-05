@@ -58,7 +58,7 @@ export function DiaryView() {
                   <li key={d.id} className="py-3">
                     <div className="grid grid-cols-[36px_44px_minmax(0,1fr)_auto] items-center gap-3">
                       <span className="text-center font-display text-[24px] font-bold tabular-nums text-muted">{Number(d.date.slice(8))}</span>
-                      <Link href={mediaHref(d.media)}><Poster src={d.media.poster} title={d.media.title} kind={d.media.kind} /></Link>
+                      <Link href={mediaHref(d.media)} aria-label={d.media.title}><Poster src={d.media.poster} title={d.media.title} kind={d.media.kind} /></Link>
                       <div>
                         <Link href={mediaHref(d.media)} className="line-clamp-1 font-medium hover:text-accent">{d.media.title}</Link>
                         <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-faint">

@@ -92,7 +92,7 @@ export function ReviewCard({ r, liked, showAuthor = true, showPoster = true }: {
   const author = r.profiles;
   return (
     <article className={`grid gap-4 py-5 ${showPoster ? "grid-cols-[64px_minmax(0,1fr)] sm:grid-cols-[80px_minmax(0,1fr)]" : ""}`}>
-      {showPoster && <Link href={mediaHref(r.media)}><Poster src={r.media.poster} title={r.media.title} kind={r.media.kind} /></Link>}
+      {showPoster && <Link href={mediaHref(r.media)} aria-label={r.media.title}><Poster src={r.media.poster} title={r.media.title} kind={r.media.kind} /></Link>}
       <div>
         {showAuthor && author && (
           <p className="flex flex-wrap items-center gap-2 text-[14px] text-muted">

@@ -63,3 +63,26 @@ describe("readMal", () => {
     await expect(readMal(file("m.xml", "<myanimelist><manga><series_title>X</series_title></manga></myanimelist>"))).rejects.toThrow(/manga/);
   });
 });
+
+describe("audit regressions", () => {
+  it("ignores Letterboxd's deleted/ and orphaned/ folders", async () => {
+    const zip = zipSync({
+      "deleted/diary.csv": strToU8("Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2024-01-01,Gone,2000,https://boxd.it/x,1,,,2024-01-01\n"),
+      "deleted/lists/old.csv": strToU8("Date,Name,Tags,URL,Description\n2024-01-01,Old,,,\n\nPosition,Name,Year,URL,Description\n1,Gone,2000,,\n"),
+      "diary.csv": strToU8("Date,Name,Year,Letterboxd URI,Rating,Rewatch,Tags,Watched Date\n2024-02-02,Kept,2001,https://boxd.it/y,4,,,2024-02-01\n"),
+    });
+    const ex = await readLetterboxd([file("export.zip", zip)]);
+    expect(ex.films.map((f) => f.title)).toEqual(["Kept"]);
+    expect(ex.lists).toEqual([]);
+  });
+
+  it("rejects partial and impossible MAL dates", async () => {
+    const xml = `<myanimelist><anime><series_animedb_id>1</series_animedb_id><series_title>X &#x110000;&#0;</series_title><my_status>Completed</my_status>
+      <my_watched_episodes>1</my_watched_episodes><my_score>0</my_score><my_times_watched>0</my_times_watched>
+      <my_finish_date>2021-00-00</my_finish_date><my_start_date>2025-02-31</my_start_date></anime></myanimelist>`;
+    const [e] = await readMal(file("a.xml", xml));
+    expect(e.finished).toBeUndefined();
+    expect(e.started).toBeUndefined();
+    expect(e.title).toBe("X");
+  });
+});

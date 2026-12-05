@@ -105,6 +105,9 @@ export function snap(m: MediaCard | MediaDetail): MediaSnap {
   };
 }
 
+/** Films, including anime films and one-episode specials: tracked as watched/not watched, not by episode. */
+export const isFilmLike = (m: MediaSnap) => m.kind === "movie" || m.format === "MOVIE" || m.format === "Movie" || m.episodes === 1;
+
 /** Total units a title has: movies count as one. */
 export const totalUnits = (m: MediaSnap) => (m.kind === "movie" ? 1 : m.episodes ?? 0);
 
@@ -161,12 +164,14 @@ export const useStore = create<State>()(
         const key = mediaKey(e.media);
         set((s) => ({ diary: [{ ...e, key, id: uid(), createdAt: now() }, ...s.diary] }));
         const lib = get().library[key];
-        const isMovie = e.media.kind === "movie";
+        const isMovie = isFilmLike(e.media);
         get().upsert(e.media, {
           rating: e.rating ?? lib?.rating ?? null,
           liked: e.liked || (lib?.liked ?? false),
           ...(isMovie ? { status: "completed" as Status } : {}),
-          ...(!isMovie && (!lib || lib.status === "planning") ? { status: "watching" as Status } : {}),
+          // A series logged without an episode number is a finished watch; with one, it's in progress.
+          ...(!isMovie && !e.episode ? { status: "completed" as Status } : {}),
+          ...(!isMovie && e.episode && (!lib || lib.status === "planning") ? { status: "watching" as Status } : {}),
           ...(!isMovie && e.episode && e.episode > (lib?.progress ?? 0) ? { progress: e.episode } : {}),
           ...(e.rewatch && lib ? { rewatches: lib.rewatches + 1 } : {}),
         });

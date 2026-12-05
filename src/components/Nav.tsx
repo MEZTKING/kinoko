@@ -58,10 +58,10 @@ function NavInner({ path }: { path: string | null }) {
             </Link>
           ))}
         </nav>
-        <form onSubmit={submit} role="search" className="ml-auto flex w-full max-w-[300px] items-center gap-2 rounded-full border border-line bg-surface px-3.5 focus-within:border-accent/70">
+        <form onSubmit={submit} role="search" className="ml-auto flex w-full max-w-[300px] items-center gap-2 rounded-full border border-line bg-surface px-3.5 focus-within:border-accent/70 focus-within:ring-2 focus-within:ring-accent/60">
           <IconSearch className="shrink-0 text-faint" />
           <input
-            id="global-search" value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Films, series, anime…"
+            id="global-search" value={q} onChange={(e) => setQ(e.target.value)} type="search" placeholder="Search"
             className="h-10 w-full bg-transparent text-[16px] outline-none placeholder:text-faint" aria-label="Search titles"
           />
         </form>
@@ -73,12 +73,12 @@ function NavInner({ path }: { path: string | null }) {
             <SyncBadge />
           </Link>
         )}
-        <button className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open}>
+        <button className="grid h-11 w-11 shrink-0 place-items-center rounded-lg text-muted hover:text-ink lg:hidden" onClick={() => setOpen((o) => !o)} aria-label="Menu" aria-expanded={open} aria-controls="mobile-nav">
           {open ? <IconX /> : <IconMenu />}
         </button>
       </div>
       {open && (
-        <nav className="border-t border-line px-4 py-2 lg:hidden" aria-label="Main mobile">
+        <nav id="mobile-nav" className="border-t border-line px-4 py-2 lg:hidden" aria-label="Main mobile" onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
           {[...LINKS, ...(supabaseEnabled ? [{ href: "/members", label: "Members" }, { href: "/import", label: "Import" }] : [{ href: "/import", label: "Import" }]), supabaseEnabled && !user ? { href: "/signin", label: "Sign in" } : { href: "/profile", label: "Profile" }].map((l) => (
             <Link key={l.href} href={l.href} onClick={() => setOpen(false)}
               className={`block rounded-lg px-3 py-3 text-[16px] font-medium ${active(l.href) ? "bg-raised text-ink" : "text-muted"}`}>

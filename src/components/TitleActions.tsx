@@ -1,6 +1,6 @@
 "use client";
 import { useId, useState } from "react";
-import { useStore, useHydrated, snap, STATUS_LABEL, STATUS_ORDER, totalUnits, type Status } from "@/lib/store";
+import { useStore, useHydrated, snap, isFilmLike, STATUS_LABEL, STATUS_ORDER, totalUnits, type Status } from "@/lib/store";
 import { mediaKey, type MediaDetail } from "@/lib/types";
 import { StarRating } from "./StarRating";
 import { LogModal } from "./LogModal";
@@ -23,7 +23,18 @@ export function TitleActions({ media }: { media: MediaDetail }) {
 
   if (!hydrated) return <div className="skeleton h-[340px] rounded-xl" />;
 
-  const isMovie = media.kind === "movie";
+  const isMovie = isFilmLike(s);
+  // Rating or liking something you haven't tracked yet: a film counts as watched, a series as in progress.
+  const impliedStatus: Status = isMovie ? "completed" : "watching";
+  const hasData = !!entry && (entry.rating != null || entry.liked || entry.favorite || entry.progress > 0 || logs > 0);
+  const removeEntry = () => {
+    if (!hasData || confirm(`Remove ${media.title} from your library? Your rating, like and progress for it will be deleted. Diary entries stay.`)) remove(key);
+  };
+  const toggleWatchlist = () => {
+    if (status === "planning") return removeEntry();
+    if (status && !confirm(`Move ${media.title} to your watchlist? It's currently ${STATUS_LABEL[status].toLowerCase()}.`)) return;
+    upsert(s, { status: "planning" });
+  };
   const total = totalUnits(s);
   const status = entry?.status;
   const done = status === "completed";
@@ -34,14 +45,14 @@ export function TitleActions({ media }: { media: MediaDetail }) {
       <div className="grid grid-cols-3 gap-1 p-2">
         <button className={`${big} ${done ? "text-good" : "text-muted hover:bg-raised hover:text-ink"}`} aria-pressed={done}
           onClick={() => (done ? upsert(s, { status: isMovie ? "planning" : "watching", completedAt: undefined }) : upsert(s, { status: "completed" }))}>
-          <IconEye size={26} /> {done ? (isMovie ? "Watched" : "Completed") : isMovie ? "Watch" : "Complete"}
+          <IconEye size={26} /> {done ? (isMovie ? "Watched" : "Finished") : isMovie ? "Mark watched" : "Mark finished"}
         </button>
         <button className={`${big} ${entry?.liked ? "text-accent" : "text-muted hover:bg-raised hover:text-ink"}`} aria-pressed={!!entry?.liked}
-          onClick={() => upsert(s, { liked: !entry?.liked, ...(entry ? {} : { status: "completed" as Status }) })}>
+          onClick={() => upsert(s, { liked: !entry?.liked, ...(entry ? {} : { status: impliedStatus }) })}>
           <IconHeart size={26} filled={entry?.liked} /> {entry?.liked ? "Liked" : "Like"}
         </button>
         <button className={`${big} ${status === "planning" ? "text-series" : "text-muted hover:bg-raised hover:text-ink"}`} aria-pressed={status === "planning"}
-          onClick={() => (status === "planning" ? remove(key) : upsert(s, { status: "planning" }))}>
+          onClick={toggleWatchlist}>
           <IconClock size={26} /> Watchlist
         </button>
       </div>
@@ -80,7 +91,7 @@ export function TitleActions({ media }: { media: MediaDetail }) {
 
       <div className="border-t border-line px-4 py-3">
         <p className="text-[13px] text-muted">{entry?.rating ? "Your rating" : "Rate"}</p>
-        <div className="mt-1"><StarRating value={entry?.rating ?? null} onChange={(r) => upsert(s, { rating: r, ...(entry ? {} : { status: "completed" as Status }) })} /></div>
+        <div className="mt-1"><StarRating value={entry?.rating ?? null} onChange={(r) => upsert(s, { rating: r, ...(entry ? {} : { status: impliedStatus }) })} label={`Rating for ${media.title}`} /></div>
       </div>
 
       <div className="grid border-t border-line">
@@ -90,7 +101,7 @@ export function TitleActions({ media }: { media: MediaDetail }) {
         <button onClick={() => setListOpen(true)} className="flex min-h-12 items-center gap-3 border-t border-line px-4 text-left hover:bg-raised">
           <IconList className="text-muted" /> Add to lists…
         </button>
-        <button onClick={() => upsert(s, { favorite: !entry?.favorite, ...(entry ? {} : { status: "completed" as Status }) })}
+        <button onClick={() => upsert(s, { favorite: !entry?.favorite, ...(entry ? {} : { status: impliedStatus }) })}
           disabled={!entry?.favorite && favCount >= 4} aria-pressed={!!entry?.favorite}
           className="flex min-h-12 items-center gap-3 border-t border-line px-4 text-left hover:bg-raised disabled:opacity-50">
           <IconStar className={entry?.favorite ? "text-film" : "text-muted"} filled={entry?.favorite} />
@@ -101,7 +112,7 @@ export function TitleActions({ media }: { media: MediaDetail }) {
       {entry && (
         <div className="flex items-center justify-between border-t border-line px-4 py-2.5 text-[13px] text-faint">
           <span>{logs ? `In your diary ${logs} time${logs > 1 ? "s" : ""}` : "Not in your diary yet"}</span>
-          <button onClick={() => remove(key)} className="hover:text-bad">Remove</button>
+          <button onClick={removeEntry} className="-my-2 min-h-11 px-2 hover:text-bad">Remove from library</button>
         </div>
       )}
 

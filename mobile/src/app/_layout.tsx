@@ -13,8 +13,8 @@ export default function RootLayout() {
       <StatusBar style="light" />
       {error ? (
         <View style={{ flex: 1, backgroundColor: C.bg, alignItems: "center", justifyContent: "center", padding: 24, gap: 12 }}>
-          <Text style={[s.h1, { fontSize: 22, textAlign: "center" }]}>Couldn't open your library</Text>
-          <Text style={[s.muted, { textAlign: "center" }]}>Your saved data couldn't be read ({error}). Nothing has been changed.</Text>
+          <Text style={[s.h1, { fontSize: 22, textAlign: "center" }]}>Couldn’t open your library</Text>
+          <Text style={[s.muted, { textAlign: "center" }]}>Your saved data couldn’t be read ({error}). Nothing has been changed.</Text>
           <Button label="Try again" onPress={retry} />
         </View>
       ) : !ready ? (

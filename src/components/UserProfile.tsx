@@ -53,7 +53,7 @@ export function UserProfile({ username }: { username: string }) {
           {favs.length > 0 && (
             <Section title="Top four">
               <div className="grid grid-cols-4 gap-3 sm:max-w-[720px]">
-                {favs.map((f) => <Link key={f.media_key} href={mediaHref(f.media)}><Poster src={f.media.poster} title={f.media.title} kind={f.media.kind} /></Link>)}
+                {favs.map((f) => <Link key={f.media_key} href={mediaHref(f.media)} aria-label={f.media.title}><Poster src={f.media.poster} title={f.media.title} kind={f.media.kind} /></Link>)}
               </div>
             </Section>
           )}

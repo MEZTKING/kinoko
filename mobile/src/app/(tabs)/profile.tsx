@@ -34,7 +34,7 @@ export default function Profile() {
       {user ? (
         <View style={{ marginTop: 14, gap: 10 }}>
           <Text style={{ color: sync === "error" ? C.bad : C.muted, fontSize: 14 }}>{user.email} · {sync === "error" && syncError ? (/network|fetch/i.test(syncError) ? SYNC.offline : syncError) : SYNC[sync]}</Text>
-          {storageError && <Text style={{ color: C.bad, fontSize: 14 }}>Couldn't save to this device: {storageError}</Text>}
+          {storageError && <Text style={{ color: C.bad, fontSize: 14 }}>Couldn’t save to this device: {storageError}</Text>}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button label="Feed" onPress={() => router.push("/feed")} style={{ flex: 1 }} />
             <Button label="Sign out" kind="ghost" onPress={signOut} style={{ flex: 1 }} />
@@ -61,7 +61,7 @@ export default function Profile() {
       <SectionTitle title="Top four" />
       <View style={{ flexDirection: "row", gap: 10 }}>
         {Array.from({ length: 4 }, (_, i) => favs[i] ? (
-          <Link key={favs[i].key} href={mediaHref(favs[i].media) as Href} asChild><Pressable style={{ flex: 1 }}><Poster m={favs[i].media} /></Pressable></Link>
+          <Link key={favs[i].key} href={mediaHref(favs[i].media) as Href} asChild><Pressable style={{ flex: 1 }} accessibilityRole="link" accessibilityLabel={favs[i].media.title}><Poster m={favs[i].media} /></Pressable></Link>
         ) : <View key={i} style={{ flex: 1, aspectRatio: 2 / 3, borderRadius: 6, borderWidth: 1, borderStyle: "dashed", borderColor: C.line }} />)}
       </View>
 

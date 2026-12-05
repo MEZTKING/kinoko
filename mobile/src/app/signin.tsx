@@ -38,7 +38,7 @@ export default function SignIn() {
     } finally { setBusy(false); }
   };
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1, backgroundColor: C.bg }}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled">
         <Text style={[s.h1, { fontSize: 28 }]}>{mode === "signin" ? "Welcome back" : "Create your account"}</Text>
         {guest > 0 && <Text style={{ color: C.good, fontSize: 14 }}>The {guest} title{guest > 1 ? "s" : ""} on this device will be added to your account.</Text>}

@@ -78,7 +78,7 @@ async function Hero() {
             const mid = (shown.length - 1) / 2;
             const off = i - mid;
             return (
-              <Link key={m.kind + m.id} href={mediaHref(m)} tabIndex={-1}
+              <Link key={m.kind + m.id} href={mediaHref(m)} tabIndex={-1} aria-hidden
                 className="absolute top-1/2 w-[clamp(96px,13vw,150px)] transition-transform duration-300 hover:z-20 hover:!-translate-y-[60%]"
                 style={{ left: `${50 + off * 10.5}%`, transform: `translate(-50%, -50%) rotate(${off * 3.2}deg) translateY(${Math.abs(off) * 9}px)`, zIndex: 10 - Math.abs(Math.round(off)) }}>
                 <img src={m.poster} alt="" className="aspect-[2/3] w-full rounded-md object-cover shadow-[0_18px_40px_-10px_rgba(0,0,0,.8)] ring-1 ring-white/10" />
@@ -122,11 +122,11 @@ async function Airing() {
 function TmdbNotice() {
   return (
     <div className="mt-10 rounded-xl border border-film/30 bg-film/5 p-5 text-[15px]">
-      <p className="font-semibold text-film">Films and series are switched off</p>
-      <p className="mt-1 text-muted">
-        Kinoko gets film and series data from TMDB. Get a free API key at themoviedb.org, put it in <code className="text-ink">.env.local</code> as{" "}
-        <code className="text-ink">TMDB_API_KEY=…</code>, and restart. Anime works without a key.
-      </p>
+      <p className="font-semibold text-film">Films and series aren&apos;t available yet</p>
+      <p className="mt-1 text-muted">This Kinoko is running anime-only for now. Everything anime works: search, seasonal charts, progress and your diary.</p>
+      {process.env.NODE_ENV !== "production" && (
+        <p className="mt-2 text-[14px] text-faint">Developer note: add <code className="text-ink">TMDB_API_KEY</code> to <code className="text-ink">.env.local</code> and restart.</p>
+      )}
     </div>
   );
 }

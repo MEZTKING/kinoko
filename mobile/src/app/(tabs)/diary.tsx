@@ -31,7 +31,7 @@ export default function Diary() {
             style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line }}>
             <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}>
               <Text style={{ width: 30, textAlign: "center", color: C.muted, fontSize: 22, fontWeight: "700", fontVariant: ["tabular-nums"] }}>{Number(d.date.slice(8))}</Text>
-              <Link href={mediaHref(d.media) as Href} asChild><Pressable><Poster m={d.media} width={40} /></Pressable></Link>
+              <Link href={mediaHref(d.media) as Href} asChild><Pressable accessibilityRole="link" accessibilityLabel={d.media.title}><Poster m={d.media} width={40} /></Pressable></Link>
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={{ color: C.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={1}>{d.media.title}</Text>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>

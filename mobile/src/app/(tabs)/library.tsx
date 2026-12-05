@@ -16,7 +16,7 @@ function Row({ e }: { e: LibraryEntry }) {
   const total = totalUnits(e.media);
   return (
     <View style={{ flexDirection: "row", gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: C.line }}>
-      <Link href={mediaHref(e.media) as Href} asChild><Pressable><Poster m={e.media} width={56} /></Pressable></Link>
+      <Link href={mediaHref(e.media) as Href} asChild><Pressable accessibilityRole="link" accessibilityLabel={e.media.title}><Poster m={e.media} width={56} /></Pressable></Link>
       <View style={{ flex: 1, gap: 5 }}>
         <Link href={mediaHref(e.media) as Href} asChild><Pressable><Text style={{ color: C.ink, fontSize: 15, fontWeight: "600" }} numberOfLines={2}>{e.media.title}</Text></Pressable></Link>
         <Text style={{ fontSize: 12, color: C.faint }}>

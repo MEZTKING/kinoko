@@ -1,6 +1,9 @@
 "use client";
 import { getSupabase } from "./supabase/client";
-import type { DiaryRow, ListItemRow, ListRow, ProfileRow, LibraryRow } from "./db";
+import { cleanMedia, type DiaryRow, type ListItemRow, type ListRow, type ProfileRow, type LibraryRow } from "./db";
+
+// Other people's rows are rendered as-is, so normalise their media snapshots defensively (the database checks them too).
+const safeReviews = (rows: ReviewRow[]) => rows.map((r) => ({ ...r, media: cleanMedia(r.media) }));
 
 export type Author = Pick<ProfileRow, "id" | "username" | "display_name">;
 export type ReviewRow = DiaryRow & {
@@ -47,16 +50,19 @@ export async function setFollow(followee: string, on: boolean) {
 }
 
 export async function userReviews(userId: string, limit = 20) {
-  return unwrap(await sb().from("diary_entries").select(REVIEW).eq("user_id", userId).order("watched_on", { ascending: false }).order("created_at", { ascending: false }).limit(limit)) as ReviewRow[];
+  return safeReviews(unwrap(await sb().from("diary_entries").select(REVIEW).eq("user_id", userId).order("watched_on", { ascending: false }).order("created_at", { ascending: false }).limit(limit)) as ReviewRow[]);
 }
 export async function userFavorites(userId: string) {
-  return unwrap(await sb().from("library_entries").select("*").eq("user_id", userId).eq("favorite", true).limit(4)) as LibraryRow[];
+  const rows = unwrap(await sb().from("library_entries").select("*").eq("user_id", userId).eq("favorite", true).limit(4)) as LibraryRow[];
+  return rows.map((r) => ({ ...r, media: cleanMedia(r.media) }));
 }
 export async function userLists(userId: string) {
-  return unwrap(await sb().from("lists").select("*, list_items(media, position)").eq("user_id", userId).order("updated_at", { ascending: false }).limit(12)) as (ListRow & { list_items: ListItemRow[] })[];
+  const rows = unwrap(await sb().from("lists").select("*, list_items(media, position)").eq("user_id", userId).order("updated_at", { ascending: false }).limit(12)) as (ListRow & { list_items: ListItemRow[] })[];
+  return rows.map((l) => ({ ...l, list_items: l.list_items.map((i) => ({ ...i, media: cleanMedia(i.media) })) }));
 }
 export async function listById(id: string) {
-  return unwrap(await sb().from("lists").select("*, list_items(*), profiles(id, username, display_name)").eq("id", id).maybeSingle()) as (ListRow & { list_items: ListItemRow[]; profiles: Author | null }) | null;
+  const l = unwrap(await sb().from("lists").select("*, list_items(*), profiles(id, username, display_name)").eq("id", id).maybeSingle()) as (ListRow & { list_items: ListItemRow[]; profiles: Author | null }) | null;
+  return l && { ...l, list_items: l.list_items.map((i) => ({ ...i, media: cleanMedia(i.media) })) };
 }
 
 /** Recent diary entries from people you follow. */
@@ -66,19 +72,20 @@ export async function feed(me: string, before?: string) {
   if (!ids.length) return { rows: [] as ReviewRow[], following: 0 };
   let q = c.from("diary_entries").select(REVIEW).in("user_id", ids.slice(0, 500)).order("created_at", { ascending: false }).limit(30);
   if (before) q = q.lt("created_at", before);
-  return { rows: unwrap(await q) as ReviewRow[], following: ids.length };
+  return { rows: safeReviews(unwrap(await q) as ReviewRow[]), following: ids.length };
 }
 
 /** Everyone's latest reviews (non-empty review text). */
 export async function recentReviews(limit = 20) {
-  return unwrap(await sb().from("diary_entries").select(REVIEW).neq("review", "").order("created_at", { ascending: false }).limit(limit)) as ReviewRow[];
+  return safeReviews(unwrap(await sb().from("diary_entries").select(REVIEW).neq("review", "").order("created_at", { ascending: false }).limit(limit)) as ReviewRow[]);
 }
 export async function reviewsForMedia(mediaKey: string, limit = 12) {
-  return unwrap(await sb().from("diary_entries").select(REVIEW).eq("media_key", mediaKey).neq("review", "").order("created_at", { ascending: false }).limit(limit)) as ReviewRow[];
+  return safeReviews(unwrap(await sb().from("diary_entries").select(REVIEW).eq("media_key", mediaKey).neq("review", "").order("created_at", { ascending: false }).limit(limit)) as ReviewRow[]);
 }
 export async function reviewById(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  return unwrap(await sb().from("diary_entries").select(REVIEW).eq("id", id).maybeSingle()) as ReviewRow | null;
+  const row = unwrap(await sb().from("diary_entries").select(REVIEW).eq("id", id).maybeSingle()) as ReviewRow | null;
+  return row && safeReviews([row])[0];
 }
 
 export async function myLikes(me: string, diaryIds: string[]) {

@@ -93,6 +93,66 @@ select test.expect((select rating from library_entries where media_key = 'anime:
 select test.expect((select count(*) from diary_entries where id = '11111111-1111-1111-1111-111111111111') = 1, 'bob could not delete alice''s diary');
 select test.expect((select bio from profiles where username = 'alice') = 'Space westerns', 'bob could not edit alice''s profile');
 
+-- ── hardening (from the security audit) ──
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000d', true);
+select test.expect_error($q$insert into diary_entries (media, watched_on) values ('{"kind":"movie","id":"5","title":{"x":1}}', current_date)$q$, 'object as title');
+select test.expect_error($q$insert into diary_entries (media, watched_on) values ('{"kind":"movie","id":"5","title":"T","year":"1999"}', current_date)$q$, 'string as year');
+select test.expect_error($q$insert into diary_entries (media, watched_on) values ('{"kind":"movie","id":"5","title":"T","genres":[{"a":1}]}', current_date)$q$, 'object as genre');
+select test.expect_error($q$insert into diary_entries (media, watched_on) values ('{"kind":"movie","id":"5","title":"T","extra":1}', current_date)$q$, 'unknown media key');
+select test.expect_error($q$insert into diary_entries (media, watched_on) values ('{"kind":"movie","id":5,"title":"T"}', current_date)$q$, 'numeric id');
+-- A full media snapshot is still accepted.
+insert into diary_entries (id, media, watched_on, created_at) values ('66666666-6666-6666-6666-666666666666',
+  '{"kind":"movie","id":"5","title":"T","year":1999,"poster":null,"format":"Movie","runtime":90,"episodes":null,"genres":["Drama"],"score":7.5}', current_date, '2999-01-01');
+select test.expect((select created_at <= now() from diary_entries where id = '66666666-6666-6666-6666-666666666666'), 'future created_at is clamped');
+update diary_entries set created_at = '1970-01-01', review = 'edited' where id = '66666666-6666-6666-6666-666666666666';
+select test.expect((select created_at > '2000-01-01' from diary_entries where id = '66666666-6666-6666-6666-666666666666'), 'created_at fixed after insert');
+insert into diary_entries (media, watched_on, created_at) values ('{"kind":"movie","id":"6","title":"Old"}', '2015-03-01', '2015-03-01');
+select test.expect((select created_at::date = '2015-03-01' from diary_entries where media_key = 'movie:6'), 'imported past dates are kept');
+-- Comments: server time, and rate-limited.
+insert into review_comments (diary_id, body, created_at) values ('11111111-1111-1111-1111-111111111111', 'hi', '1970-01-01');
+select test.expect((select min(created_at) > now() - interval '1 minute' from review_comments where user_id = auth.uid()), 'comment time comes from the server');
+insert into review_comments (diary_id, body) select '11111111-1111-1111-1111-111111111111', 'c' || g from generate_series(1, 9) g;
+select test.expect_error($q$insert into review_comments (diary_id, body) values ('11111111-1111-1111-1111-111111111111', 'spam')$q$, 'eleventh comment in a minute');
+-- Lists: per-person cap, and the item cap can't be dodged by moving items between lists.
+select test.expect_error($q$insert into lists (name) select 'L' || g from generate_series(1, 501) g$q$, 'more than 500 lists');
+insert into lists (id, name) values ('77777777-7777-7777-7777-777777777777', 'Full'), ('88888888-8888-8888-8888-888888888888', 'Other');
+insert into list_items (list_id, media) select '77777777-7777-7777-7777-777777777777', jsonb_build_object('kind','anime','id',g::text,'title','T') from generate_series(1, 1000) g;
+insert into list_items (list_id, media) values ('88888888-8888-8888-8888-888888888888', '{"kind":"anime","id":"5000","title":"T"}');
+select test.expect_error($q$update list_items set list_id = '77777777-7777-7777-7777-777777777777' where list_id = '88888888-8888-8888-8888-888888888888'$q$, 'moving items into a full list');
+-- Names.
+select test.expect_error($q$update profiles set username = 'admin' where id = auth.uid()$q$, 'reserved username');
+select test.expect_error($q$update profiles set username = 'kinoko_staff' where id = auth.uid()$q$, 'reserved username prefix');
+select test.expect_error($q$update profiles set display_name = E'Kinoko‮Staff' where id = auth.uid()$q$, 'bidi override in display name');
+update profiles set bio = E'line one\nline two' where id = auth.uid();
+-- Private people can't be followed.
+select test.expect_error($q$insert into follows (followee_id) values ('00000000-0000-0000-0000-00000000000c')$q$, 'following a private profile');
+commit;
+
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', true);
+insert into follows (followee_id) values ('00000000-0000-0000-0000-00000000000a');
+insert into review_likes (diary_id) values ('11111111-1111-1111-1111-111111111111');
+commit;
+begin;
+set local role anon;
+select test.expect((select count(*) from follows where follower_id = '00000000-0000-0000-0000-00000000000c') = 0, 'a private person''s follows are hidden');
+select test.expect((select count(*) from review_likes where user_id = '00000000-0000-0000-0000-00000000000c') = 0, 'a private person''s likes are hidden');
+commit;
+begin;
+set local role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', true);
+select test.expect((select count(*) from follows where follower_id = '00000000-0000-0000-0000-00000000000c') = 1, 'you can see who follows you');
+delete from follows where follower_id = '00000000-0000-0000-0000-00000000000c';
+commit;
+select test.expect((select count(*) from follows where follower_id = '00000000-0000-0000-0000-00000000000c') = 0, 'you can remove a follower');
+delete from review_likes where user_id = '00000000-0000-0000-0000-00000000000c';
+delete from review_comments where user_id = '00000000-0000-0000-0000-00000000000d';
+delete from diary_entries where user_id = '00000000-0000-0000-0000-00000000000d';
+delete from lists where user_id = '00000000-0000-0000-0000-00000000000d';
+
 -- ── dave cannot delete bob's comment; alice (review owner) can ──
 begin;
 set local role authenticated;

@@ -1,25 +1,41 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AppState } from "react-native";
 import { storageReady } from "./storage";
 import { getSupabase } from "./supabase";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { startSync, stopSync, nudgeSync } from "@/lib/sync";
+import { startSync, stopSync, nudgeSync, watchLocalChanges } from "@/lib/sync";
 import type { ProfileRow } from "@/lib/db";
 
-/** Load saved data, then connect the account (if accounts are configured). Returns true when the app can render. */
-export function useBoot() {
+type Boot = { ready: boolean; error: string | null; retry: () => void };
+
+/** Load saved data, then connect the account (if accounts are configured). */
+export function useBoot(): Boot {
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => { setError(null); setAttempt((n) => n + 1); }, []);
+
   useEffect(() => {
     let cleanup = () => {};
+    let cancelled = false;
     (async () => {
-      // Saved data must be in memory before anything can write to the store.
-      await storageReady();
-      await useStore.persist.rehydrate();
+      // Saved data must be in memory before anything can write to the store; if it can't be read,
+      // stop here rather than start empty (which would overwrite the saved copy).
+      try {
+        await storageReady();
+        await useStore.persist.rehydrate();
+      } catch (e) {
+        if (!cancelled) setError(e instanceof Error ? e.message : "Couldn't read saved data");
+        return;
+      }
+      if (cancelled) return;
       setReady(true);
       const sb = getSupabase();
       const set = useAuth.getState().set;
       if (!sb) { set({ ready: true }); return; }
+      // Edits to account data are queued from now on, even before the session is restored or while offline.
+      watchLocalChanges();
       let current: string | null = null;
       const handle = async (user: { id: string; email?: string } | null) => {
         if (user?.id === current) return;
@@ -30,13 +46,19 @@ export function useBoot() {
         set({ profile: (data as ProfileRow) ?? null });
         await startSync(sb, user.id, (data as ProfileRow) ?? null);
       };
-      const { data: { session } } = await sb.auth.getSession();
-      await handle(session?.user ?? null);
-      const { data: sub } = sb.auth.onAuthStateChange((_e, sess) => { setTimeout(() => handle(sess?.user ?? null), 0); });
+      // Listen first so no auth event is missed while the first sync runs.
+      const { data: sub } = sb.auth.onAuthStateChange((event, sess) => {
+        // With no network the token refresh fails and the session reads as empty: that isn't a sign-out.
+        if (!sess && event !== "SIGNED_OUT") return;
+        setTimeout(() => void handle(sess?.user ?? null), 0);
+      });
       const app = AppState.addEventListener("change", (st) => st === "active" && nudgeSync());
       cleanup = () => { sub.subscription.unsubscribe(); app.remove(); stopSync(); };
+      const { data: { session }, error: err } = await sb.auth.getSession();
+      if (!err) void handle(session?.user ?? null);
+      else set({ ready: true });
     })();
-    return () => cleanup();
-  }, []);
-  return ready;
+    return () => { cancelled = true; cleanup(); };
+  }, [attempt]);
+  return { ready, error, retry };
 }

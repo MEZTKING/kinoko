@@ -2,7 +2,7 @@
 import { useEffect } from "react";
 import { getSupabase } from "@/lib/supabase/client";
 import { useAuth } from "@/lib/auth";
-import { startSync, stopSync } from "@/lib/sync";
+import { startSync, stopSync, watchLocalChanges } from "@/lib/sync";
 import type { ProfileRow } from "@/lib/db";
 import { useStore } from "@/lib/store";
 
@@ -11,6 +11,8 @@ export function AuthProvider() {
     const sb = getSupabase();
     const set = useAuth.getState().set;
     if (!sb) { set({ ready: true }); return; }
+    // Queue edits to account data even before (or without) a live session, e.g. offline.
+    watchLocalChanges();
     let current: string | null = null;
 
     const handle = async (user: { id: string; email?: string } | null) => {
@@ -25,7 +27,11 @@ export function AuthProvider() {
       await startSync(sb, user.id, (data as ProfileRow) ?? null);
     };
 
-    sb.auth.getUser().then(({ data }) => handle(data.user));
+    sb.auth.getUser().then(({ data, error }) => {
+      // A network failure isn't a sign-out: keep the session onAuthStateChange restored.
+      if (error && (error.status === 0 || /fetch|network/i.test(error.name + error.message))) return;
+      void handle(data.user);
+    });
     const { data: sub } = sb.auth.onAuthStateChange((_e, session) => {
       // Defer: Supabase warns against awaiting other calls inside this callback.
       setTimeout(() => handle(session?.user ?? null), 0);

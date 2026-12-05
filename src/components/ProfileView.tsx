@@ -10,7 +10,7 @@ import { ReviewBody, fmtDate } from "./MyEntries";
 import { IconHeart } from "./icons";
 import { useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
-import { clearLocalAccountData } from "@/lib/sync";
+import { clearLocalAccountData, flush, pendingCount } from "@/lib/sync";
 import type { ProfileRow } from "@/lib/db";
 
 function AccountEditor({ profile, onDone }: { profile: ProfileRow; onDone: () => void }) {
@@ -112,7 +112,7 @@ export function ProfileView() {
         {!editing && (
           <div className="flex gap-2">
             <button onClick={() => setEditing(true)} className="h-11 rounded-lg border border-line px-4 font-medium hover:border-muted">Edit profile</button>
-            {user && <button onClick={async () => { await getSupabase()?.auth.signOut(); clearLocalAccountData(); }} className="h-11 rounded-lg px-4 font-medium text-muted hover:text-ink">Sign out</button>}
+            {user && <button onClick={signOut} className="h-11 rounded-lg px-4 font-medium text-muted hover:text-ink">Sign out</button>}
             {!user && getSupabase() && <Link href="/signin" className="flex h-11 items-center rounded-lg bg-accent px-4 font-semibold text-accent-ink">Sign in to sync</Link>}
           </div>
         )}
@@ -176,4 +176,13 @@ export function ProfileView() {
       </Section>
     </div>
   );
+}
+
+/** Push any unsynced changes before signing out; signing out clears this device's copy. */
+async function signOut() {
+  await flush().catch(() => {});
+  const left = pendingCount();
+  if (left && !confirm(`${left} change${left > 1 ? "s haven't" : " hasn't"} been saved to your account yet (you may be offline). Sign out anyway and lose ${left > 1 ? "them" : "it"}?`)) return;
+  await getSupabase()?.auth.signOut();
+  clearLocalAccountData();
 }

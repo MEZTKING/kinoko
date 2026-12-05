@@ -17,15 +17,19 @@ export interface ListItemRow { list_id: string; media: MediaSnap; media_key?: st
 const POSTER = /^https:\/\/(s4\.anilist\.co|image\.tmdb\.org)\//;
 
 /** Only the fields the database accepts, with nothing undefined. */
+// Matches the database's valid_media check: known keys only, each with its expected type.
 export function cleanMedia(m: MediaSnap): MediaSnap {
-  const out: MediaSnap = { kind: m.kind, id: String(m.id), title: (m.title || "Untitled").slice(0, 300) };
-  if (m.year) out.year = m.year;
-  if (m.poster && POSTER.test(m.poster)) out.poster = m.poster;
-  if (m.format) out.format = m.format;
-  if (m.runtime) out.runtime = m.runtime;
-  if (m.episodes) out.episodes = m.episodes;
-  if (m.score) out.score = m.score;
-  if (m.genres?.length) out.genres = m.genres.slice(0, 12);
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v !== 0 ? v : undefined);
+  const out: MediaSnap = { kind: m.kind, id: String(m.id), title: (String(m.title ?? "") || "Untitled").slice(0, 300) };
+  const year = num(m.year), runtime = num(m.runtime), episodes = num(m.episodes), score = num(m.score);
+  if (year) out.year = year;
+  if (typeof m.poster === "string" && POSTER.test(m.poster)) out.poster = m.poster;
+  if (typeof m.format === "string" && m.format) out.format = m.format.slice(0, 40);
+  if (runtime) out.runtime = runtime;
+  if (episodes) out.episodes = episodes;
+  if (score) out.score = score;
+  const genres = Array.isArray(m.genres) ? m.genres.filter((g): g is string => typeof g === "string").slice(0, 12) : [];
+  if (genres.length) out.genres = genres;
   return out;
 }
 

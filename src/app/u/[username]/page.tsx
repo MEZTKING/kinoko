@@ -11,5 +11,9 @@ export default function Page({ params }: Props) {
 }
 async function Inner({ params }: Props) {
   const { username } = await params;
-  return <UserProfile username={decodeURIComponent(username)} />;
+  return <UserProfile username={safeDecode(username)} />;
+}
+
+function safeDecode(s: string) {
+  try { return decodeURIComponent(s); } catch { return s; }
 }

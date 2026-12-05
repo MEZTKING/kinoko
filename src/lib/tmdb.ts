@@ -14,14 +14,16 @@ async function tmdb<T>(path: string, params: Record<string, string> = {}): Promi
   const url = new URL(API + path);
   for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
   if (!isBearer) url.searchParams.set("api_key", key);
-  try {
-    const res = await fetch(url, { headers: isBearer ? { Authorization: `Bearer ${key}` } : {} });
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
-  }
+  // Not found is a result; anything else (network, rate limit, outage) throws so it isn't cached.
+  const res = await fetch(url, { headers: isBearer ? { Authorization: `Bearer ${key}` } : {} });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`TMDB error ${res.status}`);
+  return (await res.json()) as T;
 }
+
+const orEmpty = async <T,>(p: Promise<T[]>): Promise<T[]> => {
+  try { return await p; } catch (e) { console.warn("TMDB:", e instanceof Error ? e.message : e); return []; }
+};
 
 type Raw = {
   id: number;
@@ -55,21 +57,21 @@ function toCard(r: Raw, kind: "movie" | "tv"): MediaCard {
   };
 }
 
-export async function trending(kind: "movie" | "tv"): Promise<MediaCard[]> {
+async function trendingCached(kind: "movie" | "tv"): Promise<MediaCard[]> {
   "use cache";
   cacheLife("hours");
   const d = await tmdb<{ results: Raw[] }>(`/trending/${kind}/week`);
   return d?.results.filter((r) => !isJapaneseAnimation(r)).map((r) => toCard(r, kind)) ?? [];
 }
 
-export async function topRated(kind: "movie" | "tv"): Promise<MediaCard[]> {
+async function topRatedCached(kind: "movie" | "tv"): Promise<MediaCard[]> {
   "use cache";
   cacheLife("days");
   const d = await tmdb<{ results: Raw[] }>(`/${kind}/top_rated`);
   return d?.results.filter((r) => !isJapaneseAnimation(r)).map((r) => toCard(r, kind)) ?? [];
 }
 
-export async function searchTmdb(q: string): Promise<MediaCard[]> {
+async function searchTmdbCached(q: string): Promise<MediaCard[]> {
   "use cache";
   cacheLife("hours");
   const d = await tmdb<{ results: Raw[] }>("/search/multi", { query: q, include_adult: "false" });
@@ -79,6 +81,10 @@ export async function searchTmdb(q: string): Promise<MediaCard[]> {
       .map((r) => toCard(r, r.media_type as "movie" | "tv")) ?? []
   );
 }
+
+export const trending = (kind: "movie" | "tv") => orEmpty(trendingCached(kind));
+export const topRated = (kind: "movie" | "tv") => orEmpty(topRatedCached(kind));
+export const searchTmdb = (q: string) => orEmpty(searchTmdbCached(q.trim().toLowerCase()));
 
 type RawDetail = Raw & {
   backdrop_path?: string | null;
@@ -151,7 +157,8 @@ const MOVIE_GENRES: Record<number, string> = {
 };
 
 /** Best TMDB film match for a title and year (used by imports). */
-export async function matchMovie(title: string, year?: number): Promise<(MediaCard & { genres: string[] }) | null> {
+export const matchMovie = (title: string, year?: number) => matchMovieCached(title.replace(/\s+/g, " ").trim(), year);
+async function matchMovieCached(title: string, year?: number): Promise<(MediaCard & { genres: string[] }) | null> {
   "use cache";
   cacheLife("days");
   const pick = async (params: Record<string, string>) => {

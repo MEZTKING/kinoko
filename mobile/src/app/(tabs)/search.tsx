@@ -15,15 +15,16 @@ export default function SearchScreen() {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<{ term: string; items: MediaCard[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   const seq = useRef(0);
   useEffect(() => {
     const term = q.trim();
-    if (term.length < 2) return;
     const n = ++seq.current;
+    if (term.length < 2) { setBusy(false); return; }
     const t = setTimeout(async () => {
       setBusy(true);
-      const items = await search(term).catch(() => [] as MediaCard[]);
-      if (n === seq.current) { setFound({ term, items }); setBusy(false); }
+      const items = await search(term).catch(() => null);
+      if (n === seq.current) { setFound({ term, items: items ?? [] }); setFailed(items === null); setBusy(false); }
     }, 350);
     return () => clearTimeout(t);
   }, [q]);
@@ -40,9 +41,9 @@ export default function SearchScreen() {
         </View>
       </View>
       <FlatList data={results ?? []} key={cols} numColumns={cols} keyExtractor={(m) => m.kind + m.id}
-        contentContainerStyle={{ padding: 16, gap: 16 }} columnWrapperStyle={{ gap: 12 }} keyboardDismissMode="on-drag"
+        contentContainerStyle={{ padding: 16, gap: 16 }} columnWrapperStyle={{ gap: 12 }} keyboardDismissMode="on-drag" keyboardShouldPersistTaps="handled"
         renderItem={({ item }) => <PosterTile m={item} width={tile} />}
-        ListEmptyComponent={results ? <Empty title="No matches" body="Try a shorter title or the original-language name." /> : <Text style={[s.muted, { textAlign: "center", marginTop: 24 }]}>Type at least two letters.</Text>} />
+        ListEmptyComponent={results && failed ? <Empty title="Can't search right now" body="Check your connection and try again." /> : results ? <Empty title="No matches" body="Try a shorter title or the original-language name." /> : <Text style={[s.muted, { textAlign: "center", marginTop: 24 }]}>Type at least two letters.</Text>} />
     </View>
   );
 }

@@ -1,12 +1,13 @@
 import { Link, router, type Href } from "expo-router";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Alert, Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { C } from "../../lib/theme";
 import { Button, Poster, SectionTitle, s } from "../../components/ui";
 import { getSupabase, supabaseEnabled } from "../../lib/supabase";
 import { useStore, STATUS_LABEL, STATUS_ORDER } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { clearLocalAccountData } from "@/lib/sync";
+import { clearLocalAccountData, flush, pendingCount } from "@/lib/sync";
+import { flushStorage, storageError } from "../../lib/storage";
 import { computeStats, fmtHours } from "@/lib/stats";
 import { mediaHref } from "@/lib/types";
 
@@ -32,10 +33,11 @@ export default function Profile() {
       </View>
       {user ? (
         <View style={{ marginTop: 14, gap: 10 }}>
-          <Text style={{ color: sync === "error" ? C.bad : C.muted, fontSize: 14 }}>{user.email} · {sync === "error" && syncError ? syncError : SYNC[sync]}</Text>
+          <Text style={{ color: sync === "error" ? C.bad : C.muted, fontSize: 14 }}>{user.email} · {sync === "error" && syncError ? (/network|fetch/i.test(syncError) ? SYNC.offline : syncError) : SYNC[sync]}</Text>
+          {storageError && <Text style={{ color: C.bad, fontSize: 14 }}>Couldn't save to this device: {storageError}</Text>}
           <View style={{ flexDirection: "row", gap: 10 }}>
             <Button label="Feed" onPress={() => router.push("/feed")} style={{ flex: 1 }} />
-            <Button label="Sign out" kind="ghost" onPress={async () => { await getSupabase()?.auth.signOut(); clearLocalAccountData(); }} style={{ flex: 1 }} />
+            <Button label="Sign out" kind="ghost" onPress={signOut} style={{ flex: 1 }} />
           </View>
         </View>
       ) : supabaseEnabled ? (
@@ -75,4 +77,16 @@ export default function Profile() {
       <Text style={[s.muted, { marginTop: 24, fontSize: 13 }]}>To import from Letterboxd or MyAnimeList, use Import on the Kinoko website. It syncs here once you sign in.</Text>
     </ScrollView>
   );
+}
+
+/** Push unsynced changes first; signing out clears this device's copy of the account's data. */
+async function signOut() {
+  await flush().catch(() => {});
+  const go = async () => { await getSupabase()?.auth.signOut(); clearLocalAccountData(); await flushStorage(); };
+  const left = pendingCount();
+  if (!left) return go();
+  Alert.alert("Unsaved changes", `${left} change${left > 1 ? "s haven't" : " hasn't"} reached your account yet (you may be offline). Signing out now loses ${left > 1 ? "them" : "it"}.`, [
+    { text: "Stay signed in", style: "cancel" },
+    { text: "Sign out", style: "destructive", onPress: () => void go() },
+  ]);
 }

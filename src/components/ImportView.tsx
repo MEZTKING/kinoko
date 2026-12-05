@@ -18,8 +18,13 @@ const chunk = <T,>(a: T[], n: number) => Array.from({ length: Math.ceil(a.length
 async function post<T>(body: object): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     const r = await fetch("/api/match", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    if (r.status === 429 && attempt < 3) { await new Promise((res) => setTimeout(res, 20_000)); continue; }
-    const j = await r.json();
+    // Busy or upstream hiccup: wait and retry (honouring Retry-After) rather than reporting titles as unmatched.
+    if ((r.status === 429 || r.status >= 500) && attempt < 4) {
+      const wait = Number(r.headers.get("retry-after")) || 10 * (attempt + 1);
+      await new Promise((res) => setTimeout(res, Math.min(wait, 120) * 1000));
+      continue;
+    }
+    const j = await r.json().catch(() => ({ error: "Matching failed" }));
     if (!r.ok) throw new Error(j.error ?? "Matching failed");
     return j as T;
   }
@@ -55,7 +60,7 @@ async function planLetterboxd(ex: LbExport, onProgress: (d: number, t: number) =
     const m = matched.get(`${f.title.toLowerCase()}|${f.year ?? ""}`);
     if (!m) { plan.unmatched.push(`${f.title}${f.year ? ` (${f.year})` : ""}`); continue; }
     const status: Status = f.watched || f.diary.length || f.rating ? "completed" : "planning";
-    const rewatches = Math.max(0, f.diary.length - 1);
+    const rewatches = f.diary.filter((d) => d.rewatch).length;
     plan.items.push({ media: m, patch: fill(library[mediaKey(m)], { status, rating: f.rating, liked: f.liked, rewatches, progress: status === "completed" ? 1 : 0 }) });
     for (const d of f.diary) plan.logs.push({ media: m, date: d.date, rating: d.rating, liked: f.liked, rewatch: d.rewatch, review: d.review.slice(0, 20000), spoiler: false });
   }
@@ -111,8 +116,15 @@ export function ImportView() {
     const st = useStore.getState();
     st.bulkApply(plan.items, plan.logs);
     for (const l of plan.lists) {
-      const id = st.createList(l.name, l.description);
-      useStore.getState().updateList(id, { items: l.items });
+      // Importing the same export again adds to the list of that name instead of making a copy.
+      const existing = useStore.getState().lists.find((x) => x.name === l.name);
+      if (existing) {
+        const have = new Set(existing.items.map(mediaKey));
+        useStore.getState().updateList(existing.id, { items: [...existing.items, ...l.items.filter((m) => !have.has(mediaKey(m)))] });
+      } else {
+        const id = st.createList(l.name, l.description);
+        useStore.getState().updateList(id, { items: l.items });
+      }
     }
     setDone(`Imported ${plan.items.length} titles, ${plan.logs.length} diary entries${plan.lists.length ? ` and ${plan.lists.length} lists` : ""} from ${plan.source}.`);
     setPlan(null);

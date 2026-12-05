@@ -135,7 +135,9 @@ export const useStore = create<State>()(
             if (total) next.progress = total;
             next.completedAt ??= now();
           }
-          if (total && next.progress >= total && next.status === "watching") {
+          // Reaching the last episode completes a show, but only when this change moved progress:
+          // switching a finished show back to Watching (to rewatch it) must stick.
+          if (patch.progress !== undefined && total && next.progress >= total && next.status === "watching") {
             next.progress = total;
             next.status = "completed";
             next.completedAt ??= now();
@@ -164,7 +166,8 @@ export const useStore = create<State>()(
           rating: e.rating ?? lib?.rating ?? null,
           liked: e.liked || (lib?.liked ?? false),
           ...(isMovie ? { status: "completed" as Status } : {}),
-          ...(!isMovie && !lib ? { status: "watching" as Status } : {}),
+          ...(!isMovie && (!lib || lib.status === "planning") ? { status: "watching" as Status } : {}),
+          ...(!isMovie && e.episode && e.episode > (lib?.progress ?? 0) ? { progress: e.episode } : {}),
           ...(e.rewatch && lib ? { rewatches: lib.rewatches + 1 } : {}),
         });
       },
@@ -206,7 +209,9 @@ export const useStore = create<State>()(
             const key = mediaKey(l.media);
             if (seen.has(`${key}|${l.date}`)) continue;
             seen.add(`${key}|${l.date}`);
-            diary.push({ ...l, key, id: uid(), createdAt: now() });
+            // Imported entries keep their own dates, so a big import doesn't flood followers' feeds as "just now".
+            const at = `${l.date}T12:00:00.000Z`, n = now();
+            diary.push({ ...l, key, id: uid(), createdAt: at < n ? at : n });
           }
           return { library, diary };
         }),

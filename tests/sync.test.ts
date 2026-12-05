@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
-import { startSync, flush, stopSync } from "@/lib/sync";
+import { startSync, flush, stopSync, clearLocalAccountData, pendingCount } from "@/lib/sync";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 type Row = Record<string, unknown>;
@@ -54,6 +54,7 @@ function fakeSupabase() {
 }
 
 const anime = (id: string, title = `Anime ${id}`) => ({ kind: "anime" as const, id, title, poster: "https://s4.anilist.co/x.jpg", episodes: 12 });
+const libRow = (uid: string, id: string, extra: Row = {}) => ({ user_id: uid, media: anime(id), media_key: `anime:${id}`, status: "planning", progress: 0, rating: null, liked: false, favorite: false, rewatches: 0, added_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z", completed_at: null, ...extra });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 beforeEach(() => {
@@ -132,5 +133,64 @@ describe("sync", () => {
     useStore.getState().upsert({ ...anime("4"), poster: "https://evil.example/x.png" }, { status: "planning" });
     await flush();
     expect((fake.db.library_entries[0].media as { poster?: string }).poster).toBeUndefined();
+  });
+  // Regression tests from the audit.
+  it("keeps edits made while the first sync is still loading", async () => {
+    useStore.setState({ owner: "u1" });
+    const fake = fakeSupabase();
+    fake.db.library_entries.push(libRow("u1", "1", { status: "watching", progress: 2 }));
+    const started = startSync(fake.client, "u1", null);
+    useStore.getState().upsert(anime("5"), { status: "watching", progress: 1 });
+    await started;
+    expect(Object.keys(useStore.getState().library).sort()).toEqual(["anime:1", "anime:5"]);
+    await flush();
+    expect(fake.db.library_entries.map(mediaKeyOf).sort()).toEqual(["anime:1", "anime:5"]);
+  });
+
+  it("queues edits made while signed out of the same account, and pushes them on sign-in", async () => {
+    const fake = fakeSupabase();
+    await startSync(fake.client, "u1", null);
+    stopSync();  // session expired / offline launch
+    useStore.getState().upsert(anime("6"), { status: "completed", rating: 9 });
+    expect(pendingCount()).toBe(1);
+    await startSync(fake.client, "u1", null);
+    expect(fake.db.library_entries[0]).toMatchObject({ rating: 9 });
+    expect(useStore.getState().library["anime:6"]?.rating).toBe(9);
+  });
+
+  it("merges a guest entry into the account's without overwriting it", async () => {
+    useStore.getState().upsert(anime("1"), { status: "planning" });
+    useStore.getState().upsert(anime("2"), { status: "watching", progress: 4 });
+    const fake = fakeSupabase();
+    fake.db.library_entries.push(libRow("u1", "1", { status: "completed", progress: 12, rating: 9, favorite: true }));
+    await startSync(fake.client, "u1", null);
+    const row = fake.db.library_entries.find((r) => mediaKeyOf(r) === "anime:1")!;
+    expect(row).toMatchObject({ status: "completed", rating: 9, favorite: true, progress: 12 });
+    expect(useStore.getState().library["anime:1"]).toMatchObject({ status: "completed", rating: 9 });
+    expect(useStore.getState().library["anime:2"]).toMatchObject({ status: "watching", progress: 4 });
+    expect(fake.db.library_entries).toHaveLength(2);
+  });
+
+  it("doesn't bring account data back after signing out mid-sync", async () => {
+    useStore.setState({ owner: "u1" });
+    const fake = fakeSupabase();
+    fake.db.library_entries.push(libRow("u1", "1"));
+    const started = startSync(fake.client, "u1", null);
+    clearLocalAccountData();
+    await started;
+    expect(useStore.getState().owner).toBeNull();
+    expect(useStore.getState().library).toEqual({});
+  });
+
+  it("removes many list items without one giant filter", async () => {
+    const fake = fakeSupabase();
+    await startSync(fake.client, "u1", null);
+    const id = useStore.getState().createList("Big");
+    useStore.getState().updateList(id, { items: Array.from({ length: 450 }, (_, i) => anime(String(i + 1))) });
+    await flush();
+    expect(fake.db.list_items).toHaveLength(450);
+    useStore.getState().updateList(id, { items: [anime("1")] });
+    await flush();
+    expect(fake.db.list_items.map(mediaKeyOf)).toEqual(["anime:1"]);
   });
 });

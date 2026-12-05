@@ -9,7 +9,7 @@ export default function TabLayout() {
       tabBarActiveTintColor: C.accent,
       tabBarInactiveTintColor: C.faint,
       tabBarStyle: { backgroundColor: C.bg, borderTopColor: C.line },
-      tabBarLabelStyle: { fontSize: 11, fontWeight: "600" },
+      tabBarLabelStyle: { fontWeight: "600" },
       sceneStyle: { backgroundColor: C.bg },
     }}>
       <Tabs.Screen name="index" options={{ title: "Discover", tabBarIcon: ({ color }) => <Compass color={String(color)} /> }} />

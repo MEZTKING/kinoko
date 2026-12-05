@@ -13,10 +13,14 @@ const emptyPending = (): Pending => ({ lib: [], libDel: [], diary: [], diaryDel:
 let sb: SupabaseClient | null = null;
 let userId: string | null = null;
 let applying = false;
-let unsub: (() => void) | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let flushing: Promise<void> | null = null;
 let failures = 0;
+// Bumped whenever sync starts or stops, so work from an earlier session can tell it's stale and bail out.
+let gen = 0;
+let watching: (() => void) | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPull = 0;
 // Items edited while a flush is in flight; they stay queued after it finishes.
 const touchedDuringFlush = new Set<string>();
 
@@ -60,6 +64,7 @@ const isDataError = (code?: string) => !!code && (code.startsWith("22") || code.
 
 /** Upsert rows in batches. Rows the database rejects as invalid are dropped (reported) so they can't block sync forever. */
 async function upsertRows(table: string, rows: object[], onConflict: string): Promise<number> {
+  if (!sb) return 0;
   let dropped = 0;
   for (const part of chunk(rows, 500)) {
     const { error } = await sb!.from(table).upsert(part, { onConflict });
@@ -88,7 +93,7 @@ async function doFlush() {
   useAuth.getState().set({ sync: "syncing" });
   touchedDuringFlush.clear();
   const st = useStore.getState();
-  const uid = userId;
+  const uid = userId, myGen = gen, client = sb;
   try {
     let dropped = 0;
     // Deletions first, so a delete-then-recreate lands in the right order.
@@ -114,13 +119,20 @@ async function doFlush() {
       const { error } = await sb.from("lists").upsert(listToRow(l, uid), { onConflict: "id" });
       if (error) throw error;
       const items = l.items.map((m, i) => ({ list_id: l.id, media: cleanMedia(m), position: i }));
-      const keys = items.map((i) => `${i.media.kind}:${i.media.id}`);
-      let del = sb.from("list_items").delete().eq("list_id", l.id);
-      if (keys.length) del = del.not("media_key", "in", `(${keys.map((k) => `"${k}"`).join(",")})`);
-      const d = await del;
-      if (d.error) throw d.error;
+      // Remove items no longer in the list: look up what's stored, then delete the difference in small batches
+      // (a single "not in (…)" filter with every key can overflow the URL for big lists).
+      const keep = new Set(items.map((i) => `${i.media.kind}:${i.media.id}`));
+      const stored = await sb.from("list_items").select("media_key").eq("list_id", l.id);
+      if (stored.error) throw stored.error;
+      const gone = ((stored.data ?? []) as { media_key: string }[]).map((r) => r.media_key).filter((k) => !keep.has(k));
+      for (const keys of chunk(gone, 100)) {
+        const d = await sb.from("list_items").delete().eq("list_id", l.id).in("media_key", keys);
+        if (d.error) throw d.error;
+      }
       dropped += await upsertRows("list_items", items, "list_id,media_key");
     }
+    // Signed out or switched account meanwhile: leave the queue alone.
+    if (myGen !== gen || client !== sb) return;
     // Clear only what we pushed; anything changed meanwhile stays queued.
     const now = loadPending();
     const sent = p;
@@ -133,6 +145,7 @@ async function doFlush() {
     });
     if (hasPending(now)) schedule(200);
   } catch (e) {
+    if (myGen !== gen) return;
     failures++;
     const msg = e instanceof Error ? e.message : (e as { message?: string })?.message ?? "Sync failed";
     useAuth.getState().set({ sync: "error", syncError: msg });
@@ -144,10 +157,15 @@ function stillChangedSince(kind: keyof Pending, id: string) {
   return touchedDuringFlush.has(`${kind}:${id}`);
 }
 
-function subscribe() {
-  unsub?.();
-  unsub = useStore.subscribe((s, prev) => {
-    if (applying || !userId) return;
+/**
+ * Record every local change in the pending queue while the data belongs to an account (owner is set),
+ * whether or not sync is running right now. Edits made while offline, while the session is being restored,
+ * or during the first pull are therefore never lost. Safe to call more than once.
+ */
+export function watchLocalChanges() {
+  if (watching) return;
+  watching = useStore.subscribe((s, prev) => {
+    if (applying || !s.owner || s.owner !== prev.owner) return;
     const lib = diffMap(s.library, prev.library);
     const di = diffMap(byId(s.diary), byId(prev.diary));
     const li = diffMap(byId(s.lists), byId(prev.lists));
@@ -155,7 +173,7 @@ function subscribe() {
     mark("lib", lib.changed); mark("libDel", lib.removed);
     mark("diary", di.changed); mark("diaryDel", di.removed);
     mark("lists", li.changed); mark("listDel", li.removed);
-    if (lib.changed.length + lib.removed.length + di.changed.length + di.removed.length + li.changed.length + li.removed.length) schedule();
+    if (userId && lib.changed.length + lib.removed.length + di.changed.length + di.removed.length + li.changed.length + li.removed.length) schedule();
   });
 }
 
@@ -169,25 +187,47 @@ async function selectAll<T>(table: string, select: string, uid: string, order: s
   }
 }
 
-async function pull(uid: string) {
+type Remote = { library: Record<string, LibraryEntry>; diary: DiaryEntry[]; lists: UserList[] };
+
+async function pull(uid: string): Promise<Remote> {
   const [lib, diary, lists] = await Promise.all([
     selectAll<LibraryRow>("library_entries", "*", uid, "media_key"),
     selectAll<DiaryRow>("diary_entries", "*", uid, "id"),
     selectAll<ListRow & { list_items: ListItemRow[] }>("lists", "*, list_items(*)", uid, "id"),
   ]);
+  lastPull = Date.now();
   return {
-    library: Object.fromEntries(lib.map((r) => { const e = rowToLib(r); return [e.key, e]; })) as Record<string, LibraryEntry>,
-    diary: diary.map(rowToDiary) as DiaryEntry[],
-    lists: lists.map(rowToList) as UserList[],
+    library: Object.fromEntries(lib.map((r) => { const e = rowToLib(r); return [e.key, e]; })),
+    diary: diary.map(rowToDiary),
+    lists: lists.map(rowToList),
   };
 }
 
-function applyRemote(remote: Awaited<ReturnType<typeof pull>>, profile: ProfileRow | null) {
+/** Server data, with local changes that haven't been pushed yet laid on top. */
+function overlayPending(remote: Remote): Remote {
+  const p = loadPending(), st = useStore.getState();
+  const library = { ...remote.library };
+  for (const k of p.libDel) delete library[k];
+  for (const k of p.lib) if (st.library[k]) library[k] = st.library[k];
+  const localDiary = byId(st.diary), localLists = byId(st.lists);
+  const overlay = <T extends { id: string }>(rows: T[], changed: string[], removed: string[], local: Record<string, T>) => {
+    const m = byId(rows);
+    for (const id of removed) delete m[id];
+    for (const id of changed) if (local[id]) m[id] = local[id];
+    return Object.values(m);
+  };
+  const diary = overlay(remote.diary, p.diary, p.diaryDel, localDiary)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+  const lists = overlay(remote.lists, p.lists, p.listDel, localLists).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  return { library, diary, lists };
+}
+
+function applyRemote(remote: Remote, profile: ProfileRow | null) {
   applying = true;
   try {
     const s = useStore.getState();
     useStore.setState({
-      library: remote.library, diary: remote.diary, lists: remote.lists, owner: userId,
+      ...overlayPending(remote), owner: userId,
       profile: profile ? { name: profile.display_name || profile.username, handle: profile.username, bio: profile.bio } : s.profile,
     });
   } finally {
@@ -195,42 +235,102 @@ function applyRemote(remote: Awaited<ReturnType<typeof pull>>, profile: ProfileR
   }
 }
 
-/** Start syncing for a signed-in user. Merges guest data on first sign-in. */
+/** Combine a guest's entry with the account's: the account's data wins, the guest's fills gaps. */
+function mergeEntry(acct: LibraryEntry, guest: LibraryEntry): LibraryEntry {
+  return {
+    ...acct,
+    status: acct.status === "planning" && guest.status !== "planning" ? guest.status : acct.status,
+    progress: Math.max(acct.progress, guest.progress),
+    rating: acct.rating ?? guest.rating,
+    liked: acct.liked || guest.liked,
+    rewatches: Math.max(acct.rewatches, guest.rewatches),
+    completedAt: acct.completedAt ?? guest.completedAt,
+  };
+}
+
+/** Start syncing for a signed-in user. Guest data on the device is merged into the account. */
 export async function startSync(client: SupabaseClient, uid: string, profile: ProfileRow | null) {
   stopSync();
+  watchLocalChanges();
+  const myGen = gen;
   sb = client;
   userId = uid;
   useAuth.getState().set({ sync: "syncing", syncError: null });
   const st = useStore.getState();
   try {
-    if (st.owner && st.owner !== uid) {
-      // Another account's data is on this device: drop it (and its queue) before loading ours.
+    if (st.owner !== uid) {
+      // Claim the data before any await, so edits made during the first sync are queued.
+      const guest = st.owner ? null : { library: st.library, diary: st.diary, lists: st.lists };
+      // Another account's data is on this device: drop it and its queue.
       savePending(emptyPending());
-    } else if (!st.owner) {
-      // Guest data: queue all of it so it's added to the account.
-      mark("lib", Object.keys(st.library));
-      mark("diary", st.diary.map((d) => d.id));
-      mark("lists", st.lists.map((l) => l.id));
+      useStore.setState(guest ? { owner: uid } : { owner: uid, library: {}, diary: [], lists: [] });
+      if (guest) {
+        // Merge per title rather than overwrite: pull the account first, then queue only what the guest adds.
+        const remote = await pull(uid);
+        if (myGen !== gen) return;
+        const library: Record<string, LibraryEntry> = {};
+        for (const [k, g] of Object.entries(guest.library)) {
+          const a = remote.library[k];
+          const merged = a ? mergeEntry(a, g) : g;
+          if (!a || JSON.stringify(merged) !== JSON.stringify(a)) library[k] = { ...merged, updatedAt: new Date().toISOString() };
+        }
+        const knownDiary = new Set(remote.diary.map((d) => `${d.key}|${d.date}|${d.review}`));
+        const diary = guest.diary.filter((d) => !knownDiary.has(`${d.key}|${d.date}|${d.review}`));
+        const knownLists = new Set(remote.lists.map((l) => l.id));
+        const lists = guest.lists.filter((l) => !knownLists.has(l.id));
+        // Titles edited during the pull are already queued with their newest local version; leave those alone.
+        const editing = new Set(loadPending().lib);
+        for (const k of editing) delete library[k];
+        mark("lib", Object.keys(library));
+        mark("diary", diary.map((d) => d.id));
+        mark("lists", lists.map((l) => l.id));
+        // The overlay reads queued items from the store, so put the merged versions there first.
+        applying = true;
+        try { useStore.setState({ library: { ...useStore.getState().library, ...library } }); }
+        finally { applying = false; }
+        applyRemote(remote, profile);
+      }
     }
-    useStore.setState({ owner: uid });
     await flush();
+    if (myGen !== gen) return;
     if (hasPending(loadPending()) && useAuth.getState().sync === "error") throw new Error(useAuth.getState().syncError ?? "Sync failed");
-    applyRemote(await pull(uid), profile);
-    subscribe();
-    useAuth.getState().set({ sync: "synced" });
+    const remote = await pull(uid);
+    if (myGen !== gen) return;
+    applyRemote(remote, profile);
+    useAuth.getState().set({ sync: hasPending(loadPending()) ? "syncing" : "synced" });
+    if (hasPending(loadPending())) schedule(200);
   } catch (e) {
-    subscribe();
+    if (myGen !== gen) return;
     useAuth.getState().set({ sync: "error", syncError: e instanceof Error ? e.message : "Couldn't load your account" });
-    schedule(5_000);
+    // Retry the whole start (including the pull), with backoff.
+    failures++;
+    retryTimer = setTimeout(() => { if (myGen === gen) void startSync(client, uid, profile); }, Math.min(60_000, 2_000 * 2 ** failures));
   }
 }
 
+/** Fetch changes made on other devices (e.g. when the tab regains focus). Pending local changes are kept. */
+export async function refresh(minAgeMs = 60_000) {
+  if (!sb || !userId || Date.now() - lastPull < minAgeMs) return;
+  const myGen = gen, uid = userId;
+  try {
+    await flush();
+    if (myGen !== gen) return;
+    const remote = await pull(uid);
+    if (myGen !== gen) return;
+    applyRemote(remote, null);
+  } catch { /* the next refresh or edit will try again */ }
+}
+
 export function stopSync() {
-  unsub?.(); unsub = null;
+  gen++;
   if (timer) clearTimeout(timer);
-  timer = null; sb = null; userId = null;
+  if (retryTimer) clearTimeout(retryTimer);
+  timer = null; retryTimer = null; sb = null; userId = null;
   useAuth.getState().set({ sync: "off" });
 }
+
+/** How many changes haven't reached the account yet. */
+export const pendingCount = () => Object.values(loadPending()).reduce((n, a) => n + a.length, 0);
 
 /** Sign-out: stop syncing and clear this account's data from the device. */
 export function clearLocalAccountData() {
@@ -240,7 +340,10 @@ export function clearLocalAccountData() {
 }
 
 // Browsers only; React Native defines `window` without event listeners.
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("online", () => userId && schedule(100));
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("online", () => userId && schedule(100));
+  window.addEventListener("focus", () => void refresh());
+}
 
 /** Let a host (e.g. the mobile app on resume) ask for a sync attempt. */
-export const nudgeSync = () => { if (userId) schedule(100); };
+export const nudgeSync = () => { if (userId) { schedule(100); void refresh(); } };

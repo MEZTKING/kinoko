@@ -1,6 +1,6 @@
+import { useId, type ReactNode } from "react";
 import { Image } from "expo-image";
 import { Link, type Href } from "expo-router";
-import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Path, Stop } from "react-native-svg";
 import { C, KIND_COLOR } from "../lib/theme";
@@ -53,6 +53,7 @@ function Star({ fill, size, id }: { fill: number; size: number; id: string }) {
 /** Half-star rating on a 1–10 scale. Tap the left half of a star for ½; tap the current value to clear. */
 export function Stars({ value, onChange, size = 34 }: { value: number | null; onChange?: (v: number | null) => void; size?: number }) {
   const v = value ?? 0;
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const press = (i: number) => (e: GestureResponderEvent) => {
     const half = e.nativeEvent.locationX < size / 2;
     const next = i * 2 - (half ? 1 : 0);
@@ -66,7 +67,7 @@ export function Stars({ value, onChange, size = 34 }: { value: number | null; on
       onAccessibilityAction={(e) => onChange?.(e.nativeEvent.actionName === "increment" ? Math.min(10, v + 1) : v - 1 > 0 ? v - 1 : null)}>
       {[1, 2, 3, 4, 5].map((i) => {
         const fill = v >= i * 2 ? 1 : v === i * 2 - 1 ? 0.5 : 0;
-        const star = <Star fill={fill} size={size} id={`st${i}`} />;
+        const star = <Star fill={fill} size={size} id={`st${uid}${i}`} />;
         return onChange ? <Pressable key={i} onPress={press(i)} hitSlop={4}>{star}</Pressable> : <View key={i}>{star}</View>;
       })}
     </View>

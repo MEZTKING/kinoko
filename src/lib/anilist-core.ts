@@ -3,19 +3,18 @@ import type { AiringItem, MediaCard, MediaDetail, SeasonalItem } from "./types";
 
 const ENDPOINT = "https://graphql.anilist.co";
 
+/** Run a query. Returns null when AniList says "not found"; throws on network or server errors, so callers
+ * (and caches) can tell "nothing there" from "couldn't ask". */
 async function gql<T>(query: string, variables: Record<string, unknown> = {}): Promise<T | null> {
-  try {
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ query, variables }),
-    });
-    if (!res.ok) return null;
-    const json = await res.json();
-    return (json.data as T) ?? null;
-  } catch {
-    return null;
-  }
+  const res = await fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`AniList error ${res.status}`);
+  const json = await res.json();
+  return (json.data as T) ?? null;
 }
 
 const CARD = `id format seasonYear startDate{year} averageScore title{userPreferred english} coverImage{large extraLarge}`;

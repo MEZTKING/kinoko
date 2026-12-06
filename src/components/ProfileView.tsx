@@ -12,6 +12,8 @@ import { useAuth } from "@/lib/auth";
 import { getSupabase } from "@/lib/supabase/client";
 import { clearLocalAccountData, flush, pendingCount } from "@/lib/sync";
 import type { ProfileRow } from "@/lib/db";
+import { parseBackup, toBackup } from "@/lib/backup";
+import { DriveCard } from "./DriveSync";
 
 function AccountEditor({ profile, onDone }: { profile: ProfileRow; onDone: () => void }) {
   const [f, setF] = useState({ username: profile.username, display_name: profile.display_name, bio: profile.bio, is_private: profile.is_private });
@@ -65,7 +67,7 @@ export function ProfileView() {
   const reviews = [...st.diary].filter((d) => d.review).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
 
   const exportData = () => {
-    const blob = new Blob([JSON.stringify({ app: "kinoko", version: 1, exportedAt: new Date().toISOString(), profile: st.profile, library: st.library, diary: st.diary, lists: st.lists }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(toBackup(st), null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
     a.download = `kinoko-${new Date().toISOString().slice(0, 10)}.json`;
@@ -74,9 +76,9 @@ export function ProfileView() {
   };
   const importData = async (f: File) => {
     try {
-      const d = JSON.parse(await f.text());
-      if (d.app !== "kinoko" || !d.library || !Array.isArray(d.diary)) throw new Error();
-      st.importAll({ profile: d.profile ?? st.profile, library: d.library, diary: d.diary, lists: d.lists ?? [] });
+      const d = parseBackup(JSON.parse(await f.text()));
+      if (!d) throw new Error();
+      st.importAll(d);
       setMsg(`Imported ${Object.keys(d.library).length} titles and ${d.diary.length} diary entries.`);
     } catch {
       setMsg("That file isn't a Kinoko export.");
@@ -156,7 +158,7 @@ export function ProfileView() {
       </Section>
 
       <Section title="Your data">
-        <p className="max-w-[65ch] text-[15px] text-muted">{user ? `Saved to your account (${user.email}) and this browser.` : "Everything is saved in this browser."} Export a backup file any time. <Link href="/import" className="text-accent">Import from Letterboxd or MyAnimeList</Link>.</p>
+        <p className="max-w-[65ch] text-[15px] text-muted">{user ? `Saved to your account (${user.email}) and this browser.` : "Everything is saved in this browser."} Export a backup file any time, or keep it in Google Drive. <Link href="/import" className="text-accent">Import from Letterboxd or MyAnimeList</Link>.</p>
         {syncError && <p className="mt-2 text-[15px] text-bad" role="alert">{syncError}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
           <button onClick={exportData} className="h-11 rounded-lg bg-raised px-4 font-medium hover:bg-line">Export backup</button>
@@ -165,7 +167,7 @@ export function ProfileView() {
           {confirmReset ? (
             <span className="flex flex-wrap items-center gap-2">
               <span className="text-[15px] text-bad">Erase everything?</span>
-              <button onClick={() => { st.importAll({ profile: st.profile, library: {}, diary: [], lists: [] }); setConfirmReset(false); setMsg("Library cleared."); }} className="h-11 rounded-lg bg-bad px-4 font-semibold text-black">Yes, erase</button>
+              <button onClick={() => { st.clearAll(); setConfirmReset(false); setMsg("Library cleared."); }} className="h-11 rounded-lg bg-bad px-4 font-semibold text-black">Yes, erase</button>
               <button onClick={() => setConfirmReset(false)} className="h-11 rounded-lg px-3 text-muted">Cancel</button>
             </span>
           ) : (
@@ -173,6 +175,7 @@ export function ProfileView() {
           )}
         </div>
         {msg && <p className="mt-3 text-[15px] text-good" role="status">{msg}</p>}
+        <DriveCard />
       </Section>
     </div>
   );

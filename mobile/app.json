@@ -25,9 +25,14 @@
     },
     "plugins": [
       "expo-router",
-      "expo-image"
+      "expo-image",
+      "expo-web-browser",
+      "expo-secure-store"
     ],
-    "scheme": "kinoko",
+    "scheme": [
+      "kinoko",
+      "app.kinoko.mobile"
+    ],
     "backgroundColor": "#0c0e13",
     "experiments": {
       "typedRoutes": true

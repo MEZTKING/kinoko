@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Archivo, Figtree } from "next/font/google";
 import { Nav } from "@/components/Nav";
 import { AuthProvider } from "@/components/AuthProvider";
+import { DriveProvider } from "@/components/DriveSync";
 import "./globals.css";
 
 const display = Archivo({ variable: "--font-display", subsets: ["latin"], axes: ["wdth"] });
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans text-[16px] leading-[1.55]">
         <a href="#main" className="sr-only z-50 rounded-lg bg-accent px-4 py-2 font-semibold text-accent-ink focus:not-sr-only focus:fixed focus:left-3 focus:top-3">Skip to content</a>
         <AuthProvider />
+        <DriveProvider />
         <Nav />
         <main id="main" tabIndex={-1} className="flex-1 outline-none">{children}</main>
         <footer className="mt-20 border-t border-line">

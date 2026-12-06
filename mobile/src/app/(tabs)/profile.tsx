@@ -10,6 +10,7 @@ import { clearLocalAccountData, flush, pendingCount } from "@/lib/sync";
 import { flushStorage, storageError } from "../../lib/storage";
 import { computeStats, fmtHours } from "@/lib/stats";
 import { mediaHref } from "@/lib/types";
+import { DriveCard } from "../../components/DriveCard";
 
 const SYNC = { off: "Not syncing", syncing: "Saving…", synced: "Saved to your account", error: "Sync problem", offline: "Offline. Will sync later." } as const;
 
@@ -74,7 +75,8 @@ export default function Profile() {
           </View>
         ))}
       </View>
-      <Text style={[s.muted, { marginTop: 24, fontSize: 13 }]}>To import from Letterboxd or MyAnimeList, use Import on the Kinoko website. It syncs here once you sign in.</Text>
+      <DriveCard />
+      <Text style={[s.muted, { marginTop: 24, fontSize: 13 }]}>To import from Letterboxd or MyAnimeList, use Import on the Kinoko website, then connect the same Google Drive on both to sync.</Text>
     </ScrollView>
   );
 }

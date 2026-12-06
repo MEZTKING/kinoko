@@ -35,6 +35,17 @@ Signing in merges the guest library into the account. Changes are saved locally 
 
 Signed-in members get public profiles (`/u/name`), follows, an activity feed, likes and comments on reviews, and shareable lists. Private profiles are hidden from everyone but their owner by row-level security.
 
+## Google Drive backup and sync (optional)
+
+Your data is always saved on the device first. Connecting Google Drive keeps a copy in Drive's hidden app folder (Kinoko can't see any of your other files) and merges it with every device signed in to the same Google account. For each title, diary entry and list, the most recent change wins, and deletions carry across.
+
+1. In Google Cloud Console, create a project and enable the **Google Drive API**.
+2. Under APIs & Services → OAuth consent screen, add the scope `https://www.googleapis.com/auth/drive.appdata` and add yourself as a test user.
+3. Credentials → Create OAuth client ID → **Web application**. Add `http://localhost:3000` (and your production URL) as authorized JavaScript origins. Put the ID in `.env.local` as `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+4. For the Android app: create another OAuth client ID of type **Android**, package `app.kinoko.mobile`, with your signing certificate's SHA-1 (`keytool -list -v -keystore android/app/debug.keystore -storepass android`). In its advanced settings, turn on **custom URI scheme**. Put the ID in `mobile/.env.local` as `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` and rebuild the APK.
+
+Then use **Connect Google Drive** on the profile page (web) or the Profile tab (phone).
+
 ## Import
 
 `/import` reads a Letterboxd export (the `.zip` or single CSVs) or a MyAnimeList export (`.xml` or `.xml.gz`). It matches titles, shows a preview, and only fills gaps: entries you already have are not overwritten.

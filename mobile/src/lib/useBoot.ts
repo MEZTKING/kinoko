@@ -6,6 +6,8 @@ import { useStore } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import { startSync, stopSync, nudgeSync, watchLocalChanges } from "@/lib/sync";
 import type { ProfileRow } from "@/lib/db";
+import { setupDrive, syncDrive, useDrive } from "@/lib/drive";
+import { mobileTokenSource } from "./google";
 
 type Boot = { ready: boolean; error: string | null; retry: () => void };
 
@@ -25,12 +27,17 @@ export function useBoot(): Boot {
       try {
         await storageReady();
         await useStore.persist.rehydrate();
+        await useDrive.persist.rehydrate();
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "Couldn't read saved data");
         return;
       }
       if (cancelled) return;
       setReady(true);
+      // Google Drive backup: sync now, after each change, and whenever the app comes back to the front.
+      setupDrive(mobileTokenSource);
+      const driveApp = AppState.addEventListener("change", (st) => st === "active" && void syncDrive());
+      cleanup = () => driveApp.remove();
       const sb = getSupabase();
       const set = useAuth.getState().set;
       if (!sb) { set({ ready: true }); return; }
@@ -53,7 +60,7 @@ export function useBoot(): Boot {
         setTimeout(() => void handle(sess?.user ?? null), 0);
       });
       const app = AppState.addEventListener("change", (st) => st === "active" && nudgeSync());
-      cleanup = () => { sub.subscription.unsubscribe(); app.remove(); stopSync(); };
+      cleanup = () => { sub.subscription.unsubscribe(); app.remove(); driveApp.remove(); stopSync(); };
       const { data: { session }, error: err } = await sb.auth.getSession();
       if (!err) void handle(session?.user ?? null);
       else set({ ready: true });

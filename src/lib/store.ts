@@ -43,6 +43,8 @@ export interface DiaryEntry {
   spoiler: boolean;
   episode?: number;
   createdAt: string;
+  /** Set when the entry is edited after logging. */
+  updatedAt?: string;
 }
 
 export interface UserList {
@@ -68,6 +70,11 @@ interface State {
   library: Record<string, LibraryEntry>;
   diary: DiaryEntry[];
   lists: UserList[];
+  /**
+   * When things were deleted, so a backup merged from another device doesn't bring them back.
+   * Keys: "lib:<media key>", "diary:<id>", "list:<id>".
+   */
+  deleted: Record<string, string>;
   setProfile: (p: Partial<Profile>) => void;
   upsert: (media: MediaSnap, patch: Partial<Omit<LibraryEntry, "key" | "media">>) => void;
   remove: (key: string) => void;
@@ -79,7 +86,9 @@ interface State {
   updateList: (id: string, patch: Partial<Pick<UserList, "name" | "description" | "ranked" | "items">>) => void;
   deleteList: (id: string) => void;
   toggleInList: (id: string, media: MediaSnap) => void;
-  importAll: (data: Pick<State, "profile" | "library" | "diary" | "lists">) => void;
+  importAll: (data: Pick<State, "profile" | "library" | "diary" | "lists"> & { deleted?: Record<string, string> }) => void;
+  /** Erase the library, diary and lists (remembered as deletions, so backups don't restore them). */
+  clearAll: () => void;
   /** Apply many library patches and diary entries in one write (imports). */
   bulkApply: (items: { media: MediaSnap; patch: Partial<Omit<LibraryEntry, "key" | "media">> }[], logs: Omit<DiaryEntry, "id" | "createdAt" | "key">[]) => void;
   setOwner: (owner: string | null) => void;
@@ -117,6 +126,7 @@ const empty = {
   library: {} as Record<string, LibraryEntry>,
   diary: [] as DiaryEntry[],
   lists: [] as UserList[],
+  deleted: {} as Record<string, string>,
 };
 
 export const useStore = create<State>()(
@@ -151,7 +161,7 @@ export const useStore = create<State>()(
         set((s) => {
           const lib = { ...s.library };
           delete lib[key];
-          return { library: lib };
+          return { library: lib, deleted: { ...s.deleted, [`lib:${key}`]: now() } };
         }),
       bumpProgress: (key, delta) => {
         const e = get().library[key];
@@ -176,8 +186,8 @@ export const useStore = create<State>()(
           ...(e.rewatch && lib ? { rewatches: lib.rewatches + 1 } : {}),
         });
       },
-      updateLog: (id, patch) => set((s) => ({ diary: s.diary.map((d) => (d.id === id ? { ...d, ...patch } : d)) })),
-      deleteLog: (id) => set((s) => ({ diary: s.diary.filter((d) => d.id !== id) })),
+      updateLog: (id, patch) => set((s) => ({ diary: s.diary.map((d) => (d.id === id ? { ...d, ...patch, updatedAt: now() } : d)) })),
+      deleteLog: (id) => set((s) => ({ diary: s.diary.filter((d) => d.id !== id), deleted: { ...s.deleted, [`diary:${id}`]: now() } })),
       createList: (name, description = "", ranked = false) => {
         const id = uid();
         set((s) => ({ lists: [{ id, name, description, ranked, items: [], createdAt: now(), updatedAt: now() }, ...s.lists] }));
@@ -185,7 +195,7 @@ export const useStore = create<State>()(
       },
       updateList: (id, patch) =>
         set((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, ...patch, updatedAt: now() } : l)) })),
-      deleteList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id) })),
+      deleteList: (id) => set((s) => ({ lists: s.lists.filter((l) => l.id !== id), deleted: { ...s.deleted, [`list:${id}`]: now() } })),
       toggleInList: (id, media) =>
         set((s) => ({
           lists: s.lists.map((l) => {
@@ -194,7 +204,15 @@ export const useStore = create<State>()(
             return { ...l, updatedAt: now(), items: has ? l.items.filter((i) => mediaKey(i) !== mediaKey(media)) : [...l.items, media] };
           }),
         })),
-      importAll: (data) => set({ profile: data.profile, library: data.library, diary: data.diary, lists: data.lists }),
+      importAll: (data) => set((s) => ({ profile: data.profile, library: data.library, diary: data.diary, lists: data.lists, deleted: data.deleted ?? s.deleted })),
+      clearAll: () =>
+        set((s) => {
+          const t = now(), deleted = { ...s.deleted };
+          for (const k of Object.keys(s.library)) deleted[`lib:${k}`] = t;
+          for (const d of s.diary) deleted[`diary:${d.id}`] = t;
+          for (const l of s.lists) deleted[`list:${l.id}`] = t;
+          return { library: {}, diary: [], lists: [], deleted };
+        }),
       bulkApply: (items, logs) =>
         set((s) => {
           const library = { ...s.library };

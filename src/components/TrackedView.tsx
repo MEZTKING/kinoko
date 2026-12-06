@@ -66,9 +66,8 @@ function Extension({ seen }: { seen: { version: string; seenAt: string } | null 
       <h2 id="ext-h" className="font-display text-[19px] font-bold">Install the Kinoko tracker</h2>
       <p className="mt-1 text-[15px] text-muted">Works in Chrome, Edge, Brave, Opera and Firefox, on Netflix, Prime Video, Disney+, Max, Hulu, Crunchyroll, YouTube, Plex and most other sites.</p>
       <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[15px]">
-        <li>Download <code className="rounded bg-raised px-1.5">kinoko-extension.zip</code> and unzip it.</li>
-        <li>Chrome, Edge or Brave: open <code className="rounded bg-raised px-1.5">chrome://extensions</code>, turn on Developer mode, click <b>Load unpacked</b> and pick the unzipped folder.</li>
-        <li>Firefox: open <code className="rounded bg-raised px-1.5">about:debugging#/runtime/this-firefox</code> and click <b>Load Temporary Add-on</b>, then pick the zip.</li>
+        <li>Firefox: install the signed <code className="rounded bg-raised px-1.5">.xpi</code> from addons.mozilla.org (or, to try it, open <code className="rounded bg-raised px-1.5">about:debugging#/runtime/this-firefox</code> and load <code className="rounded bg-raised px-1.5">kinoko-extension-firefox.zip</code> as a temporary add-on).</li>
+        <li>Chrome, Edge or Brave: unzip <code className="rounded bg-raised px-1.5">kinoko-extension-chrome.zip</code>, open <code className="rounded bg-raised px-1.5">chrome://extensions</code>, turn on Developer mode and click <b>Load unpacked</b>.</li>
         <li>If Kinoko isn&apos;t at <code className="rounded bg-raised px-1.5">localhost:3000</code>, put its address in the extension&apos;s popup.</li>
         <li>Reload this page. This box turns green when it&apos;s connected.</li>
       </ol>

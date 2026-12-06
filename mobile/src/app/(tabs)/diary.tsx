@@ -1,4 +1,5 @@
 import { Link, type Href } from "expo-router";
+import { diaryEpisode } from "@/lib/episodes";
 import { useState } from "react";
 import { Pressable, SectionList, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -39,6 +40,7 @@ export default function Diary() {
                   {d.liked && <Heart size={14} color={C.accent} filled />}
                   {d.rewatch && <Repeat size={14} color={C.muted} />}
                   {!!d.review && <Text style={{ color: C.faint, fontSize: 12 }}>Review</Text>}
+                  {!!diaryEpisode(d) && <Text style={{ color: C.faint, fontSize: 12 }} numberOfLines={1}>{diaryEpisode(d)}</Text>}
                 </View>
               </View>
             </View>

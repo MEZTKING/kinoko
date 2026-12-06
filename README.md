@@ -55,7 +55,12 @@ Then use **Connect Google Drive** on the profile page (web) or the Profile tab (
 - **Matching:** Kinoko looks the name up in the catalogue. Sure matches are saved and remembered; unsure ones wait on `/tracked` for you to pick. Anime seasons go to the right AniList entry. Episodes can be per season ("S2 E3") or counted from the start ("Episode 27").
 - **Privacy:** nothing leaves your browser except to the Kinoko address set in the popup (default `http://localhost:3000`).
 
-Build it with `npm run build:extension`, then load `extension/dist` (Chrome: `chrome://extensions` → Developer mode → Load unpacked) or `dist/kinoko-extension.zip` (Firefox: `about:debugging` → Load Temporary Add-on). Film and series matching needs the TMDB key; anime works without it.
+Build it with `npm run build:extension`. It writes:
+
+- `dist/kinoko-extension-firefox.zip`: upload to addons.mozilla.org. Choose "On your own" to get a signed `.xpi` for your own Firefox, or "On this site" to list it publicly. Also upload `dist/kinoko-extension-source.zip` when asked for source code, since the scripts are bundled.
+- `dist/kinoko-extension-chrome.zip` and `extension/dist/chrome`: for Chrome, Edge and Brave, open `chrome://extensions`, turn on Developer mode, then use Load unpacked.
+
+`npx web-ext lint --source-dir extension/dist/firefox` runs the same checks as Mozilla's upload page. Film and series matching needs the TMDB key; anime works without it.
 
 Every title page has an episode grid too, for ticking episodes by hand season by season.
 

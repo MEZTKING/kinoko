@@ -7,6 +7,7 @@ import * as Haptics from "expo-haptics";
 import { isRealDate } from "@/lib/dates";
 import { detail } from "../../../lib/catalog";
 import { C, KIND_COLOR, STATUS_COLOR } from "../../../lib/theme";
+import { EpisodeGrid } from "../../../components/EpisodeGrid";
 import { Button, Chip, Poster, PosterTile, SectionTitle, Stars, s, Empty, ProgressBar } from "../../../components/ui";
 import { Clock, Eye, Heart, Minus, Plus } from "../../../components/icons";
 import { useStore, snap, today, STATUS_LABEL, STATUS_ORDER, totalUnits, type Status } from "@/lib/store";
@@ -144,6 +145,7 @@ export default function TitleScreen() {
         </View>
         {m.creators.length > 0 && <Text style={[s.muted, { marginTop: 12 }]}>{m.creators.map((c) => c.name).join(", ")}</Text>}
         <Actions m={m} />
+        <EpisodeGrid m={m} />
         <Text style={[s.body, { marginTop: 18, color: "#dfe3ea" }]}>{m.overview || "No synopsis yet."}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 }}>
           {m.genres.map((g) => <View key={g} style={{ borderWidth: 1, borderColor: C.line, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 }}><Text style={{ color: C.muted, fontSize: 13 }}>{g}</Text></View>)}

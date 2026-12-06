@@ -97,6 +97,7 @@ type RawDetail = Raw & {
   episode_run_time?: number[];
   number_of_episodes?: number;
   number_of_seasons?: number;
+  seasons?: { season_number: number; episode_count: number; name?: string }[];
   status?: string;
   imdb_id?: string;
   created_by?: { name: string; profile_path?: string | null }[];
@@ -135,6 +136,11 @@ export async function tmdbDetail(kind: Exclude<Kind, "anime">, id: string): Prom
     genres: r.genres.map((g) => g.name),
     runtime: r.runtime ?? r.episode_run_time?.[0] ?? undefined,
     episodes: kind === "tv" ? r.number_of_episodes : undefined,
+    seasons: kind === "tv"
+      ? (r.seasons ?? []).filter((x) => x.season_number > 0 && x.episode_count > 0)
+        .sort((a, b) => a.season_number - b.season_number)
+        .map((x) => ({ number: x.season_number, episodes: x.episode_count, name: x.name }))
+      : undefined,
     status: r.status?.toLowerCase(),
     season: kind === "tv" && r.number_of_seasons ? `${r.number_of_seasons} season${r.number_of_seasons > 1 ? "s" : ""}` : undefined,
     studio: (kind === "tv" ? r.networks?.[0]?.name : undefined) ?? r.production_companies?.[0]?.name,

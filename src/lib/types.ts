@@ -25,6 +25,8 @@ export interface MediaDetail extends MediaCard {
   /** minutes per movie or per episode */
   runtime?: number;
   episodes?: number;
+  /** Episode counts per season (TV), season 1 first. Specials are left out. */
+  seasons?: { number: number; episodes: number; name?: string }[];
   status?: string;
   creators: Person[];
   studio?: string;
@@ -42,6 +44,8 @@ export interface MediaDetail extends MediaCard {
 export interface MediaSnap extends MediaCard {
   runtime?: number;
   episodes?: number;
+  /** Episodes in each season, season 1 first (TV only). */
+  seasons?: number[];
   genres?: string[];
 }
 

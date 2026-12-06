@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/seasonal", label: "Seasonal" },
   { href: "/library", label: "Library" },
   { href: "/diary", label: "Diary" },
+  { href: "/tracked", label: "Tracked" },
   { href: "/lists", label: "Lists" },
   { href: "/stats", label: "Stats" },
 ];

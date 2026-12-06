@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { diaryEpisode } from "@/lib/episodes";
 import { useStore, useHydrated, stars, type DiaryEntry } from "@/lib/store";
 import { LogModal } from "./LogModal";
 import { IconHeart, IconRepeat, IconPen } from "./icons";
@@ -39,7 +40,7 @@ export function MyEntries({ mediaKey }: { mediaKey: string }) {
               {e.rating != null && <span className="text-accent">{stars(e.rating)}</span>}
               {e.liked && <IconHeart size={15} filled className="text-accent" />}
               {e.rewatch && <span className="flex items-center gap-1"><IconRepeat size={15} /> Rewatch</span>}
-              {e.episode && <span>Up to ep. {e.episode}</span>}
+              {diaryEpisode(e, "Up to ep.") && <span>{diaryEpisode(e, "Up to ep.")}</span>}
               <button onClick={() => setEdit(e)} className="ml-auto flex items-center gap-1 hover:text-ink"><IconPen size={15} /> Edit</button>
             </div>
             <ReviewBody e={e} />

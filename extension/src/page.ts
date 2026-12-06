@@ -1,0 +1,123 @@
+// Works out what's playing on the current page. Big streaming sites get their own rules; every other
+// site is read from the information pages publish for search engines and the OS media controls.
+import { combine, parseText, type Detected } from "../../src/lib/scrobble";
+
+const ANIME_SITES = /(^|\.)(crunchyroll|hidive|funimation|9anime|aniwave|hianime|aniwatch|zoro|gogoanime|anitaku|animepahe|kickassanime|allanime|animekai|miruro|anix|animesuge|bilibili)\./i;
+
+const text = (sel: string, root: ParentNode = document) => (root.querySelector(sel)?.textContent ?? "").replace(/\s+/g, " ").trim();
+const first = (...sels: string[]) => sels.map((s) => text(s)).find(Boolean) ?? "";
+const meta = (name: string) => document.querySelector<HTMLMetaElement>(`meta[property="${name}"], meta[name="${name}"]`)?.content?.trim() ?? "";
+
+/** Words for the site's own name, so "Show | Netflix" reads as "Show". */
+export function siteWords(host = location.hostname): string[] {
+  const base = host.replace(/^www\./, "").split(".");
+  const name = base.length > 2 ? base[base.length - 2] : base[0];
+  return [name.toLowerCase(), meta("og:site_name").toLowerCase().replace(/[^a-z0-9]/g, "")].filter(Boolean);
+}
+
+/** "Show" + "S1:E3 Pilot" → show, season, episode, episode name. */
+function showAndLine(show: string, line: string): Detected | null {
+  if (!show) return null;
+  const ep = parseText(`${show} ${line}`);
+  return ep?.episode ? { ...ep, title: show } : { title: show };
+}
+
+/** Rules for sites whose players hide the episode from the page title. */
+const SITES: [RegExp, () => Detected | null][] = [
+  [/netflix\.com$/, () => {
+    const box = document.querySelector('[data-uia="video-title"]');
+    if (!box) return null;
+    const show = text("h4", box);
+    const line = [...box.querySelectorAll("span")].map((s) => s.textContent?.trim()).filter(Boolean).join(" ");
+    return show ? showAndLine(show, line) : { title: box.textContent?.trim() ?? "" };
+  }],
+  [/disneyplus\.com$/, () => showAndLine(first(".title-field", '[data-testid="playback-title"]', ".title-bug-container h1"), first(".subtitle-field", '[data-testid="playback-subtitle"]'))],
+  [/(primevideo|amazon)\.[a-z.]+$/, () => showAndLine(first(".atvwebplayersdk-title-text"), first(".atvwebplayersdk-subtitle-text"))],
+  [/(^|\.)max\.com$|hbomax\.com$/, () => showAndLine(first('[data-testid="player-ux-asset-title"]', '[data-testid="player-ux-asset-subtitle"]'), first('[data-testid="player-ux-season-episode"]'))],
+  [/hulu\.com$/, () => showAndLine(first(".PlayerMetadata__titleText", '[data-testid="player-title"]'), first(".PlayerMetadata__subTitle", '[data-testid="player-subtitle"]'))],
+  [/paramountplus\.com$/, () => showAndLine(first(".controls-top-bar .title", '[class*="top-menu-title"]'), first(".controls-top-bar .subtitle", '[class*="top-menu-subtitle"]'))],
+  [/peacocktv\.com$/, () => showAndLine(first('[data-testid="playback-title"]', ".playback-header__title"), first('[data-testid="playback-subtitle"]', ".playback-header__subtitle"))],
+  [/tv\.apple\.com$/, () => showAndLine(first('[data-testid="player-title"]', ".product-header__title"), first('[data-testid="player-subtitle"]'))],
+  [/crunchyroll\.com$/, () => showAndLine(first(".show-title-link h4", '[data-t="show-title-link"] h4', ".current-media-parent-ref .title"), first("h1.title", '[data-t="episode-title"]', "h1"))],
+  [/youtube\.com$/, () => parseText(first("h1.ytd-watch-metadata", "#title h1"), ["youtube"])],
+];
+
+/** schema.org data many sites include for search engines (TVEpisode, Movie). */
+function fromJsonLd(): Detected | null {
+  const items: Record<string, unknown>[] = [];
+  for (const s of document.querySelectorAll('script[type="application/ld+json"]')) {
+    try {
+      const j = JSON.parse(s.textContent ?? "");
+      const walk = (x: unknown) => {
+        if (Array.isArray(x)) x.forEach(walk);
+        else if (x && typeof x === "object") {
+          items.push(x as Record<string, unknown>);
+          const g = (x as Record<string, unknown>)["@graph"];
+          if (g) walk(g);
+        }
+      };
+      walk(j);
+    } catch { /* not valid JSON: skip */ }
+  }
+  const name = (x: unknown) => (x && typeof x === "object" ? String((x as { name?: unknown }).name ?? "") : "");
+  const types = (x: Record<string, unknown>) => [x["@type"]].flat().map(String);
+  const ep = items.find((x) => types(x).some((t) => /Episode$/.test(t)));
+  if (ep) {
+    const season = ep.partOfSeason as Record<string, unknown> | undefined;
+    const series = name(ep.partOfSeries) || name(season?.partOfSeries);
+    return {
+      title: series,
+      season: Number(season?.seasonNumber) || undefined,
+      episode: Number(ep.episodeNumber) || undefined,
+      episodeTitle: name(ep) || undefined,
+    };
+  }
+  const film = items.find((x) => types(x).includes("Movie"));
+  if (film) return { title: name(film), year: Number(String(film.dateCreated ?? film.datePublished ?? "").slice(0, 4)) || undefined, kind: "movie" };
+  return null;
+}
+
+/** What the page told the OS media controls (lock screen, media keys). Most players set this. */
+function fromMediaSession(): Detected | null {
+  const md = navigator.mediaSession?.metadata;
+  if (!md?.title) return null;
+  const own = parseText(md.title, siteWords());
+  const show = md.album || md.artist;
+  if (own?.title && own.episode) return own;
+  if (show && own?.episode) return { ...own, title: show };
+  if (show) return { ...parseText(`${show} ${md.title}`, siteWords()), title: show, episodeTitle: md.title };
+  return own;
+}
+
+function fromOpenGraph(): Detected | null {
+  const t = meta("og:title");
+  if (!t) return null;
+  const p = parseText(t, siteWords());
+  const type = meta("og:type");
+  const series = meta("video:series");
+  if (series && p) return { ...p, title: series };
+  if (p && type === "video.movie") p.kind = "movie";
+  return p;
+}
+
+/** Everything this page says about what's playing, best source first. */
+export function detect(): Detected | null {
+  const host = location.hostname;
+  const words = siteWords();
+  const site = SITES.find(([re]) => re.test(host));
+  let fromSite: Detected | null = null;
+  try { fromSite = site ? site[1]() : null; } catch { /* the site changed its page: use the general rules */ }
+  const found = combine(
+    fromSite,
+    fromJsonLd(),
+    fromMediaSession(),
+    fromOpenGraph(),
+    parseText(document.title, words),
+    parseText(first("h1"), words),
+  );
+  if (!found) return null;
+  if (!found.kind && ANIME_SITES.test(host + ".")) found.kind = "anime";
+  // A title that's only the site's name means nothing was found.
+  if (words.some((w) => found.title.toLowerCase().replace(/[^a-z0-9]/g, "") === w)) found.title = "";
+  return found;
+}

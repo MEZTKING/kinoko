@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { diaryEpisode } from "@/lib/episodes";
 import { useState } from "react";
 import { useStore, useHydrated, stars, type DiaryEntry } from "@/lib/store";
 import { mediaHref } from "@/lib/types";
@@ -63,7 +64,7 @@ export function DiaryView() {
                         <Link href={mediaHref(d.media)} className="line-clamp-1 font-medium hover:text-accent">{d.media.title}</Link>
                         <p className="flex flex-wrap items-center gap-x-2 text-[13px] text-faint">
                           <KindTag kind={d.media.kind} format={d.media.format} />{d.media.year}
-                          {d.episode && <span>to ep. {d.episode}</span>}
+                          {diaryEpisode(d) && <span>{diaryEpisode(d)}</span>}
                         </p>
                         <p className="mt-0.5 flex items-center gap-2 text-[15px] sm:hidden">
                           <span className="text-accent">{stars(d.rating)}</span>

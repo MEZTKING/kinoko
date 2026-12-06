@@ -46,6 +46,19 @@ Your data is always saved on the device first. Connecting Google Drive keeps a c
 
 Then use **Connect Google Drive** on the profile page (web) or the Profile tab (phone).
 
+## Automatic episode tracking (browser extension)
+
+`extension/` is a Chrome and Firefox extension that notices when you finish an episode or film on any site and saves it to your diary, with its season and episode.
+
+- **How it decides:** a video longer than 5 minutes counts once you've actually played 40% of it and reached 85%. Skipping to the end doesn't count.
+- **How it reads the page:** Netflix, Prime Video, Disney+, Max, Hulu, Paramount+, Peacock, Apple TV+, Crunchyroll and YouTube have their own rules. Every other site is read from its schema.org data, its media-controls info, its `og:title` and its page title. Players inside frames are handled.
+- **Matching:** Kinoko looks the name up in the catalogue. Sure matches are saved and remembered; unsure ones wait on `/tracked` for you to pick. Anime seasons go to the right AniList entry. Episodes can be per season ("S2 E3") or counted from the start ("Episode 27").
+- **Privacy:** nothing leaves your browser except to the Kinoko address set in the popup (default `http://localhost:3000`).
+
+Build it with `npm run build:extension`, then load `extension/dist` (Chrome: `chrome://extensions` → Developer mode → Load unpacked) or `dist/kinoko-extension.zip` (Firefox: `about:debugging` → Load Temporary Add-on). Film and series matching needs the TMDB key; anime works without it.
+
+Every title page has an episode grid too, for ticking episodes by hand season by season.
+
 ## Import
 
 `/import` reads a Letterboxd export (the `.zip` or single CSVs) or a MyAnimeList export (`.xml` or `.xml.gz`). It matches titles, shows a preview, and only fills gaps: entries you already have are not overwritten.

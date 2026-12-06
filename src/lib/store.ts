@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { useEffect, useState } from "react";
 import { mediaKey, type MediaSnap, type MediaDetail, type MediaCard } from "./types";
+import { absolute, allEpisodes, epKey, normaliseEpisode, progressOf, watchedMap } from "./episodes";
 
 export type Status = "watching" | "completed" | "planning" | "paused" | "dropped";
 
@@ -28,6 +29,8 @@ export interface LibraryEntry {
   addedAt: string;
   updatedAt: string;
   completedAt?: string;
+  /** Watched episodes: "s1e3" → when (ISO date, or "" if not known). Absent on entries tracked only by count. */
+  watched?: Record<string, string>;
 }
 
 export interface DiaryEntry {
@@ -42,6 +45,10 @@ export interface DiaryEntry {
   review: string;
   spoiler: boolean;
   episode?: number;
+  /** Season of `episode`, for shows with seasons (episode is then counted within that season). */
+  season?: number;
+  /** Where it was watched, when logged automatically ("netflix.com"). */
+  source?: string;
   createdAt: string;
   /** Set when the entry is edited after logging. */
   updatedAt?: string;
@@ -79,6 +86,13 @@ interface State {
   upsert: (media: MediaSnap, patch: Partial<Omit<LibraryEntry, "key" | "media">>) => void;
   remove: (key: string) => void;
   bumpProgress: (key: string, delta: number) => void;
+  /** Tick or untick episodes. Doesn't write diary entries. */
+  setEpisodes: (media: MediaSnap, eps: { season: number; episode: number }[], watched: boolean) => void;
+  /**
+   * Record that an episode was watched (from the browser extension): marks it, moves progress on and
+   * adds a diary entry. Returns false if it was already logged that day.
+   */
+  trackEpisode: (media: MediaSnap, season: number | undefined, episode: number, opts?: { date?: string; source?: string }) => boolean;
   log: (e: Omit<DiaryEntry, "id" | "createdAt" | "key">) => void;
   updateLog: (id: string, patch: Partial<DiaryEntry>) => void;
   deleteLog: (id: string) => void;
@@ -111,6 +125,7 @@ export function snap(m: MediaCard | MediaDetail): MediaSnap {
   return {
     kind: m.kind, id: m.id, title: m.title, year: m.year, poster: m.poster, score: m.score, format: m.format,
     runtime: d.runtime, episodes: d.episodes, genres: d.genres,
+    ...(d.seasons?.length ? { seasons: d.seasons.map((x) => x.episodes) } : {}),
   };
 }
 
@@ -168,7 +183,51 @@ export const useStore = create<State>()(
         if (!e) return;
         const total = totalUnits(e.media);
         const progress = Math.max(0, total ? Math.min(total, e.progress + delta) : e.progress + delta);
-        get().upsert(e.media, { progress, status: e.status === "planning" && progress > 0 ? "watching" : e.status });
+        // Keep episode ticks in step: +1 ticks the first unwatched episode, -1 unticks the furthest one.
+        let watched = e.watched;
+        if (watched && progress !== e.progress) {
+          watched = { ...watched };
+          const order = allEpisodes(e.media).map((x) => epKey(x.season, x.episode));
+          for (let i = 0; i < Math.abs(progress - e.progress); i++) {
+            if (progress > e.progress) { const k = order.find((x) => !(x in watched!)); if (k) watched[k] = now(); }
+            else { const k = [...order].reverse().find((x) => x in watched!) ?? Object.keys(watched).pop(); if (k) delete watched[k]; }
+          }
+        }
+        get().upsert(e.media, { progress, watched, status: e.status === "planning" && progress > 0 ? "watching" : e.status });
+      },
+      setEpisodes: (media, eps, on) => {
+        const e = get().library[mediaKey(media)];
+        const m = { ...e?.media, ...media };
+        const watched = { ...watchedMap(m, e?.progress ?? 0, e?.watched) };
+        for (const { season, episode } of eps) {
+          if (on) watched[epKey(season, episode)] ||= now();
+          else delete watched[epKey(season, episode)];
+        }
+        const progress = progressOf(watched);
+        const total = totalUnits(m);
+        const status: Status | undefined =
+          total && progress >= total ? "completed"
+          : progress > 0 && (!e || e.status === "planning" || e.status === "completed") ? "watching"
+          : !e ? "planning" : undefined;
+        get().upsert(m, { watched, progress, ...(status ? { status } : {}) });
+      },
+      trackEpisode: (media, season, episode, opts = {}) => {
+        const key = mediaKey(media);
+        const date = opts.date ?? today();
+        const ep = normaliseEpisode(media, season, episode);
+        const multi = (media.seasons?.length ?? 0) > 1;
+        const already = get().diary.some((d) => d.key === key && d.date === date && d.episode === (multi ? ep.episode : absolute(media, ep.season, ep.episode)) && (d.season ?? 1) === (multi ? ep.season : 1));
+        if (already) return false;
+        get().setEpisodes(media, [ep], true);
+        const lib = get().library[key];
+        set((s) => ({
+          diary: [{
+            id: uid(), key, media: lib?.media ?? media, date, rating: null, liked: false, rewatch: false, review: "", spoiler: false,
+            episode: multi ? ep.episode : absolute(media, ep.season, ep.episode), ...(multi ? { season: ep.season } : {}),
+            ...(opts.source ? { source: opts.source } : {}), createdAt: now(),
+          }, ...s.diary],
+        }));
+        return true;
       },
       log: (e) => {
         const key = mediaKey(e.media);

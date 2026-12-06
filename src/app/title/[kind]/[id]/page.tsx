@@ -9,6 +9,7 @@ import { Poster, KindTag } from "@/components/Poster";
 import { PosterCard } from "@/components/PosterCard";
 import { TitleActions } from "@/components/TitleActions";
 import { MyEntries } from "@/components/MyEntries";
+import { EpisodeTracker } from "@/components/EpisodeTracker";
 import { CommunityReviews } from "@/components/CommunityReviews";
 import { Countdown, LocalTime } from "@/components/Countdown";
 import { Section, Empty } from "@/components/Rail";
@@ -128,6 +129,7 @@ async function Title({ params }: Props) {
           )}
 
 
+          <EpisodeTracker media={m} />
           <MyEntries mediaKey={mediaKey(m)} />
           <CommunityReviews mediaKey={mediaKey(m)} />
 

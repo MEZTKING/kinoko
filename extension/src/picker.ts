@@ -29,6 +29,26 @@ button.x { background: none; color: #9aa1b0; padding: 2px 6px; font-size: 16px; 
 
 let open: (() => void) | null = null;
 
+/** The panel's markup, built from fixed parts (no page text is ever parsed as HTML). */
+function buildPanel(): DocumentFragment {
+  const tpl = document.createElement("template");
+  const html = `<div class="box"></div><div class="tip"></div>
+    <div class="panel" role="dialog" aria-label="Kinoko: save what you watched">
+      <h2>Save to Kinoko <button class="x" data-a="close" aria-label="Close">✕</button></h2>
+      <label for="t">Show or film</label>
+      <div class="row"><input id="t" type="text" placeholder="Click Pick, then the name on the page"><button data-a="pick-title">Pick</button></div>
+      <label for="e">Season and episode</label>
+      <div class="row"><input id="s" type="number" min="1" placeholder="S" aria-label="Season"><input id="e" type="number" min="1" placeholder="Ep" aria-label="Episode"><button data-a="pick-ep">Pick</button></div>
+      <label class="check"><input id="r" type="checkbox" checked> Remember these spots on <span class="host"></span></label>
+      <button class="primary" data-a="save">Save as watched</button>
+      <p class="note" id="n">Tip: you can also drag across text to pick it.</p>
+      <button class="link" data-a="forget">Forget the spots picked on <span class="host"></span></button>
+    </div>`;
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  tpl.content.append(...doc.body.childNodes);
+  return tpl.content;
+}
+
 export async function openPicker() {
   if (open) return;
   const settings = await getSettings();
@@ -38,19 +58,11 @@ export async function openPicker() {
 
   const root = document.createElement("kinoko-picker");
   const shadow = root.attachShadow({ mode: "open" });
-  shadow.innerHTML = `<style>${CSS}</style>
-    <div class="box"></div><div class="tip"></div>
-    <div class="panel" role="dialog" aria-label="Kinoko: save what you watched">
-      <h2>Save to Kinoko <button class="x" data-a="close" aria-label="Close">✕</button></h2>
-      <label for="t">Show or film</label>
-      <div class="row"><input id="t" type="text" placeholder="Click Pick, then the name on the page"><button data-a="pick-title">Pick</button></div>
-      <label for="e">Season and episode</label>
-      <div class="row"><input id="s" type="number" min="1" placeholder="S" aria-label="Season"><input id="e" type="number" min="1" placeholder="Ep" aria-label="Episode"><button data-a="pick-ep">Pick</button></div>
-      <label class="check"><input id="r" type="checkbox" checked> Remember these spots on ${host}</label>
-      <button class="primary" data-a="save">Save as watched</button>
-      <p class="note" id="n">Tip: you can also drag across text to pick it.</p>
-      ${settings.rules[host] ? `<button class="link" data-a="forget">Forget the spots picked on ${host}</button>` : ""}
-    </div>`;
+  const style = document.createElement("style");
+  style.textContent = CSS;
+  shadow.append(style, buildPanel());
+  shadow.querySelectorAll(".host").forEach((el) => { el.textContent = host; });
+  (shadow.querySelector('[data-a="forget"]') as HTMLElement).hidden = !settings.rules[host];
   document.documentElement.append(root);
   const $ = <T extends HTMLElement>(sel: string) => shadow.querySelector(sel) as T;
   const box = $<HTMLDivElement>(".box"), tip = $<HTMLDivElement>(".tip"), note = $<HTMLParagraphElement>("#n");

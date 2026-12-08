@@ -17,7 +17,7 @@ async function gql<T>(query: string, variables: Record<string, unknown> = {}): P
   return (json.data as T) ?? null;
 }
 
-const CARD = `id format seasonYear startDate{year} averageScore title{userPreferred english} coverImage{large extraLarge}`;
+const CARD = `id format seasonYear startDate{year} averageScore title{userPreferred english romaji} synonyms coverImage{large extraLarge}`;
 
 type RawCard = {
   id: number;
@@ -25,7 +25,8 @@ type RawCard = {
   seasonYear?: number;
   startDate?: { year?: number };
   averageScore?: number;
-  title: { userPreferred: string; english?: string };
+  title: { userPreferred: string; english?: string; romaji?: string };
+  synonyms?: string[];
   coverImage: { large?: string; extraLarge?: string };
 };
 
@@ -42,7 +43,16 @@ function toCard(m: RawCard): MediaCard {
     poster: m.coverImage.extraLarge || m.coverImage.large,
     score: m.averageScore ?? undefined,
     format: m.format ? FORMAT[m.format] ?? m.format : undefined,
+    ...alt(m),
   };
+}
+
+/** Other names (romaji, synonyms), so names sites use, like "Hangyaku no Lelouch", still match. */
+function alt(m: RawCard): { altTitles?: string[] } {
+  const main = m.title.english || m.title.userPreferred;
+  const names = [...new Set([m.title.romaji, m.title.userPreferred, m.title.english, ...(m.synonyms ?? []).slice(0, 6)])]
+    .filter((x): x is string => !!x && x !== main && /[a-z]/i.test(x));
+  return names.length ? { altTitles: names } : {};
 }
 
 const stripHtml = (s?: string | null) =>

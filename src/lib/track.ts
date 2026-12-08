@@ -62,7 +62,9 @@ export function seasonNamed(title: string): number | undefined {
   const m = /\bseason\s*(\d{1,2})\b|\b(\d{1,2})(?:st|nd|rd|th)\s+season\b/i.exec(title);
   if (m) return Number(m[1] ?? m[2]);
   const r = /\s(II|III|IV|V|VI|VII|VIII)$/.exec(title.trim());
-  return r ? ROMAN[r[1]] : undefined;
+  if (r) return ROMAN[r[1]];
+  const rn = /\sR(\d)$/.exec(title.trim());  // "Code Geass … R2"
+  return rn ? Number(rn[1]) : undefined;
 }
 
 /** Rank catalogue results for a report. Returns the best few, best first, with how sure we are. */
@@ -72,7 +74,7 @@ export function rank(item: Scrobble, found: MediaCard[]): { cands: MediaCard[]; 
   const scored = found
     .filter((m) => { const k = mediaKey(m); if (seen.has(k)) return false; seen.add(k); return true; })
     .map((m) => {
-      let s = similarity(item.title, m.title);
+      let s = Math.max(...[m.title, ...(m.altTitles ?? [])].map((n) => similarity(item.title, n)));
       const film = m.kind === "movie" || m.format === "MOVIE" || m.format === "Movie";
       if (series && film) s -= 0.5;
       if (!series && item.kind === "movie" && !film) s -= 0.2;
@@ -81,7 +83,8 @@ export function rank(item: Scrobble, found: MediaCard[]): { cands: MediaCard[]; 
       // Anime: a later season is a separate catalogue entry, named after its season.
       // Anime: each season is a separate catalogue entry, usually named after its season.
       if (m.kind === "anime") {
-        const want = item.season ?? 1, named = seasonNamed(m.title) ?? 1;
+        const want = item.season ?? 1;
+        const named = [m.title, ...(m.altTitles ?? [])].map(seasonNamed).find((n) => n != null) ?? 1;
         if (named !== want) s -= 0.15;
         else if (want > 1) s += 0.15;
       }
@@ -95,6 +98,11 @@ export function rank(item: Scrobble, found: MediaCard[]): { cands: MediaCard[]; 
 }
 
 /** Save a report against a catalogue entry. Returns what was saved, or null if it was already logged. */
+/** A series was matched, but the report has no episode number Kinoko can trust. */
+export class NeedsEpisode extends Error {
+  constructor(public media: MediaCard) { super("Which episode?"); }
+}
+
 export async function save(item: Scrobble, card: MediaCard | MediaSnap, perSeason?: boolean): Promise<Saved | null> {
   const full = "overview" in card ? (card as MediaDetail) : await detail(card);
   const media = snap(full);
@@ -103,6 +111,12 @@ export async function save(item: Scrobble, card: MediaCard | MediaSnap, perSeaso
   const key = mediaKey(media);
   const one = perSeason ?? media.kind === "anime";
   const title = media.title;
+  // A series with no episode number (or one past its last episode, e.g. a site's internal id)
+  // must not be logged as a finished watch: ask instead.
+  const total = media.seasons?.length ? media.seasons.reduce((a, b) => a + b, 0) : media.episodes ?? 0;
+  if (!isFilmLike(media) && (item.episode == null || item.episode < 1 || (total > 0 && item.episode > total && !(item.season && item.season > 1)))) {
+    throw new NeedsEpisode(media);
+  }
   if (isFilmLike(media) || item.episode == null) {
     if (st.diary.some((d) => d.key === key && d.date === date)) return null;
     const lib = st.library[key];
@@ -127,6 +141,22 @@ function record(saved: Saved | null) {
   if (saved) useTrack.setState((s) => ({ recent: [saved, ...s.recent].slice(0, 50) }));
 }
 
+const park = (item: Scrobble, candidates: MediaCard[], reason: string) =>
+  useTrack.setState((s) => ({ inbox: [{ item, candidates, reason }, ...s.inbox.filter((p) => p.item.id !== item.id)] }));
+
+/** Save, or park in the inbox if the episode number is missing. */
+async function saveOrAsk(item: Scrobble, card: MediaCard | MediaSnap, perSeason?: boolean): Promise<Saved | null> {
+  try {
+    const saved = await save(item, card, perSeason);
+    record(saved);
+    return saved;
+  } catch (e) {
+    if (!(e instanceof NeedsEpisode)) throw e;
+    park(item, [e.media], "Which episode?");
+    return null;
+  }
+}
+
 /** Handle one report from the extension: save it, or park it in the inbox. */
 export async function receive(item: Scrobble): Promise<Saved | null> {
   const t = useTrack.getState();
@@ -136,9 +166,7 @@ export async function receive(item: Scrobble): Promise<Saved | null> {
   }
   const known = aliasKeys(item.title, item.season).map((k) => t.aliases[k]).find(Boolean);
   if (known) {
-    const saved = await save(item, known.media, known.perSeason);
-    record(saved);
-    return saved;
+    return saveOrAsk(item, known.media, known.perSeason);
   }
   const queries = [item.title];
   // Anime lists each season as its own entry: look for that season by name too.
@@ -150,10 +178,8 @@ export async function receive(item: Scrobble): Promise<Saved | null> {
     return null;
   }
   const full = await detail(cands[0]);
-  const saved = await save(item, full);
   remember(item, snap(full), full.kind === "anime");
-  record(saved);
-  return saved;
+  return saveOrAsk(item, full);
 }
 
 /** You picked the right show for an inbox item. Later reports with the same name go there too. */
@@ -162,12 +188,12 @@ export async function resolve(item: Scrobble, card: MediaCard) {
   const perSeason = full.kind === "anime";
   remember(item, snap(full), perSeason);
   useTrack.setState((s) => ({ inbox: s.inbox.filter((p) => p.item.id !== item.id) }));
-  record(await save(item, full, perSeason));
+  await saveOrAsk(item, full, perSeason);
   // Anything else waiting under the same name can go to the same place now.
   for (const p of useTrack.getState().inbox) {
-    if (p.item.title && normTitle(p.item.title) === normTitle(item.title)) {
+    if (p.item.id !== item.id && p.item.title && normTitle(p.item.title) === normTitle(item.title)) {
       useTrack.setState((s) => ({ inbox: s.inbox.filter((x) => x.item.id !== p.item.id) }));
-      record(await save(p.item, full, perSeason));
+      await saveOrAsk(p.item, full, perSeason);
     }
   }
 }

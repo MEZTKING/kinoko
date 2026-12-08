@@ -9,6 +9,8 @@ export interface MediaCard {
   /** 0–100 community score */
   score?: number;
   format?: string;
+  /** Other names for matching (anime: romaji and synonyms). Not shown. */
+  altTitles?: string[];
 }
 
 export interface Person {

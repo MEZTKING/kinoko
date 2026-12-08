@@ -7,6 +7,11 @@ A diary for everything you watch: films, series and anime in one place.
 
 ## Run it
 
+**On Windows:** install Node.js 20+ from nodejs.org, download this repository, then double-click `start-kinoko.bat`. The first run installs and builds (about 5 minutes); later runs start in seconds. Keep the window open while you use Kinoko. `update-kinoko.bat` gets the latest version.
+
+**Or host it free:** import this repository on vercel.com. Then put your Vercel address in the extension popup's "Kinoko address", and nothing needs to run on your computer. Your library is stored in the browser for each address, so use Google Drive sync to move it between them.
+
+
 ```bash
 npm install
 cp .env.example .env.local   # add your TMDB key to switch on films and series
@@ -53,6 +58,8 @@ Then use **Connect Google Drive** on the profile page (web) or the Profile tab (
 - **How it decides:** a video longer than 5 minutes counts once you've actually played 40% of it and reached 85%. Skipping to the end doesn't count.
 - **How it reads the page:** Netflix, Prime Video, Disney+, Max, Hulu, Paramount+, Peacock, Apple TV+, Crunchyroll and YouTube have their own rules. Every other site is read from its schema.org data, its media-controls info, its `og:title` and its page title. Players inside frames are handled.
 - **Matching:** Kinoko looks the name up in the catalogue. Sure matches are saved and remembered; unsure ones wait on `/tracked` for you to pick. Anime seasons go to the right AniList entry. Episodes can be per season ("S2 E3") or counted from the start ("Episode 27").
+- **Pick on page:** if a site isn't read correctly, open the popup, choose **Pick on page…**, and click the show's name and the episode number (or drag across text). With "Remember these spots" ticked, later episodes on that site are captured automatically. Highlighted text is also read when you open the popup.
+- **Safety net:** a series that arrives without a usable episode number isn't marked finished. It waits on `/tracked` with "Which episode?".
 - **Privacy:** nothing leaves your browser except to the Kinoko address set in the popup (default `http://localhost:3000`).
 
 Build it with `npm run build:extension`. It writes:

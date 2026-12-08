@@ -44,7 +44,8 @@ async function init() {
     if (info.season) $("season").value = String(info.season);
     if (info.episode) $("episode").value = String(info.episode);
   }
-  if (!info?.title) $("hint").textContent = "Couldn't tell what's playing here. Type it in to save it.";
+  if (!info?.title) $("hint").textContent = "Couldn't tell what's playing here. Type it in, or use Pick on page.";
+  if (!host) $("pick").hidden = true;
 
   $("save").onclick = async () => {
     if (tab?.id == null) return;
@@ -54,6 +55,11 @@ async function init() {
     await send({ type: "saveNow", tabId: tab.id, edit: { title, season: n($("season").value), episode: n($("episode").value) } });
     $("hint").textContent = "Saved. It goes to Kinoko next time it's open."; $("hint").className = "ok";
     void render();
+  };
+  $("pick").onclick = async () => {
+    if (tab?.id == null) return;
+    await chrome.tabs.sendMessage(tab.id, { type: "pick" } satisfies Msg, { frameId: 0 }).catch(() => {});
+    window.close();
   };
   $("pause").onchange = async () => {
     const cur = (await getSettings()).paused.filter((h) => h !== host);

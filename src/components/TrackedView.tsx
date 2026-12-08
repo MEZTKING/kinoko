@@ -80,6 +80,9 @@ function PendingItem({ p }: { p: Pending }) {
   const [cands, setCands] = useState<MediaCard[]>(p.candidates);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [season, setSeason] = useState(p.item.season ? String(p.item.season) : "");
+  const [episode, setEpisode] = useState(p.item.episode != null && p.reason !== "Which episode?" ? String(p.item.episode) : "");
+  const askEp = p.reason === "Which episode?";
   const it = p.item;
   const find = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -90,7 +93,9 @@ function PendingItem({ p }: { p: Pending }) {
   };
   const pick = async (m: MediaCard) => {
     setBusy(true); setErr(null);
-    try { await resolve(it, m); } catch (x) { setErr(x instanceof Error ? x.message : "Couldn't save"); setBusy(false); }
+    const n = (v: string) => (/^\d+$/.test(v) ? Number(v) : undefined);
+    if (askEp && !n(episode)) { setErr("Type the episode number first."); return; }
+    try { await resolve({ ...it, season: n(season), episode: n(episode) }, m); } catch (x) { setErr(x instanceof Error ? x.message : "Couldn't save"); setBusy(false); }
   };
   return (
     <li className="rounded-xl border border-line bg-surface p-4">
@@ -103,11 +108,18 @@ function PendingItem({ p }: { p: Pending }) {
         </div>
         <button onClick={() => dismiss(it.id)} aria-label={`Don't save ${it.title || "this"}`} className="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-raised hover:text-ink"><IconX size={18} /></button>
       </div>
-      <form onSubmit={find} className="mt-3 flex gap-2" role="search">
-        <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search for the right title"
-          className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 text-[15px] outline-none focus:border-accent" />
-        <button className="flex h-10 items-center gap-1.5 rounded-lg bg-raised px-3 text-[15px] hover:bg-line" disabled={busy}><IconSearch size={16} /> Search</button>
-      </form>
+<div className="mt-3 flex flex-wrap gap-2">
+        <form onSubmit={find} className="flex min-w-[220px] flex-1 gap-2" role="search">
+          <input value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search for the right title"
+            className="h-10 min-w-0 flex-1 rounded-lg border border-line bg-bg px-3 text-[15px] outline-none focus:border-accent" />
+          <button className="flex h-10 items-center gap-1.5 rounded-lg bg-raised px-3 text-[15px] hover:bg-line" disabled={busy}><IconSearch size={16} /> Search</button>
+        </form>
+        <input value={season} onChange={(e) => setSeason(e.target.value)} inputMode="numeric" placeholder="Season" aria-label="Season"
+          className="h-10 w-[84px] rounded-lg border border-line bg-bg px-3 text-[15px] outline-none focus:border-accent" />
+        <input value={episode} onChange={(e) => setEpisode(e.target.value)} inputMode="numeric" placeholder="Episode" aria-label="Episode" autoFocus={askEp}
+          className={`h-10 w-[92px] rounded-lg border bg-bg px-3 text-[15px] outline-none focus:border-accent ${askEp && !episode ? "border-accent" : "border-line"}`} />
+      </div>
+      {cands.length > 0 && <p className="mt-3 text-[14px] text-muted">{askEp ? "Type the episode, then pick the show:" : "Pick the right one:"}</p>}
       {err && <p className="mt-2 text-[14px] text-bad">{err}</p>}
       {cands.length > 0 && (
         <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-3">

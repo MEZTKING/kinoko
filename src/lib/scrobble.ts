@@ -126,3 +126,27 @@ export function combine(...found: (Detected | null | undefined)[]): Detected | n
   }
   return out;
 }
+
+/**
+ * Episode (and season) from a page address: ?ep=10, ?episode=10, /episode-10, /ep-10, /episode/10,
+ * /season-2/episode-3, /s2e3. Many anime sites only show the episode number there.
+ */
+export function episodeFromUrl(url: string): { season?: number; episode: number } | null {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  const q = u.searchParams;
+  for (const k of ["ep", "episode", "e", "episodeNumber", "episode_number"]) {
+    const v = q.get(k);
+    if (v && /^\d{1,4}$/.test(v)) {
+      const s = q.get("season") ?? q.get("s");
+      return { episode: Number(v), ...(s && /^\d{1,2}$/.test(s) ? { season: Number(s) } : {}) };
+    }
+  }
+  const path = decodeURIComponent(u.pathname + u.hash).toLowerCase();
+  const se = /(?:^|[/\-_])s(\d{1,2})[-_]?e(\d{1,4})(?=$|[/\-_.?#])/.exec(path);
+  if (se) return { season: Number(se[1]), episode: Number(se[2]) };
+  const ep = /(?:^|[/\-_])(?:episode|ep|eps)[/\-_]?(\d{1,4})(?=$|[/\-_.?#])/.exec(path);
+  if (!ep) return null;
+  const season = /(?:^|[/\-_])season[/\-_]?(\d{1,2})(?=$|[/\-_])/.exec(path);
+  return { episode: Number(ep[1]), ...(season ? { season: Number(season[1]) } : {}) };
+}

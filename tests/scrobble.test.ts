@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combine, parseText, similarity } from "@/lib/scrobble";
+import { combine, episodeFromUrl, parseText, similarity } from "@/lib/scrobble";
 
 const cases: [string, string[], { title: string; season?: number; episode?: number; episodeTitle?: string }][] = [
   ["Breaking Bad S02E05 - Breakage", [], { title: "Breaking Bad", season: 2, episode: 5, episodeTitle: "Breakage" }],
@@ -34,5 +34,19 @@ describe("matching helpers", () => {
   });
   it("fills gaps from later sources", () => {
     expect(combine({ title: "Show" }, { title: "", season: 2, episode: 3 }, { title: "Other", episode: 9 })).toMatchObject({ title: "Show", season: 2, episode: 3 });
+  });
+});
+
+describe("episodeFromUrl", () => {
+  it("reads common address patterns", () => {
+    expect(episodeFromUrl("https://www.miruro.tv/watch?id=1575&ep=10")).toEqual({ episode: 10 });
+    expect(episodeFromUrl("https://site.to/watch/code-geass/episode-10")).toEqual({ episode: 10 });
+    expect(episodeFromUrl("https://site.to/anime/jjk/season-2/episode-5")).toEqual({ season: 2, episode: 5 });
+    expect(episodeFromUrl("https://site.to/show/breaking-bad-s02e05")).toEqual({ season: 2, episode: 5 });
+    expect(episodeFromUrl("https://site.to/watch/one-piece-ep-1100")).toEqual({ episode: 1100 });
+  });
+  it("ignores addresses without an episode", () => {
+    expect(episodeFromUrl("https://www.netflix.com/watch/81234567")).toBeNull();
+    expect(episodeFromUrl("https://site.to/watch/steps-of-love")).toBeNull();
   });
 });

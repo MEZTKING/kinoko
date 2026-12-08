@@ -24,6 +24,14 @@ describe("rank", () => {
     expect(r.cands[0].id).toBe("1");
     expect(r.sure).toBe(true);
   });
+  it("matches the romaji name sites often use", () => {
+    const r = rank(sc({ title: "Code Geass: Hangyaku no Lelouch", episode: 10 }), [
+      { ...anime("1575", "Code Geass: Lelouch of the Rebellion"), altTitles: ["Code Geass: Hangyaku no Lelouch"] },
+      { ...anime("2904", "Code Geass: Lelouch of the Rebellion R2"), altTitles: ["Code Geass: Hangyaku no Lelouch R2", "Code Geass: Hangyaku no Lelouch 2nd Season"] },
+    ]);
+    expect(r.cands[0].id).toBe("1575");
+    expect(r.sure).toBe(true);
+  });
   it("asks when two shows share a name", () => {
     const r = rank(sc({ title: "The Office", season: 2, episode: 1 }), [tv("1", "The Office", 2005), tv("2", "The Office", 2001)]);
     expect(r.sure).toBe(false);
@@ -75,5 +83,16 @@ describe("receive", () => {
     expect(useStore.getState().library["tv:77"].progress).toBe(0);
     expect(useTrack.getState().inbox[0].item.id).toBe(saved.item.id);
     expect(useTrack.getState().aliases).toEqual({});
+  });
+
+  it("asks which episode instead of marking a series finished", async () => {
+    expect(await receive(sc({ title: "Severance" }))).toBeNull();
+    expect(await receive(sc({ title: "Severance", episode: 4567 }))).toBeNull();
+    const inbox = useTrack.getState().inbox;
+    expect(inbox.map((p) => p.reason)).toEqual(["Which episode?", "Which episode?"]);
+    expect(inbox[0].candidates[0].id).toBe("77");
+    expect(useStore.getState().diary).toHaveLength(0);
+    await resolve({ ...inbox[0].item, season: 1, episode: 2 }, inbox[0].candidates[0]);
+    expect(useStore.getState().library["tv:77"].watched).toHaveProperty("s1e2");
   });
 });

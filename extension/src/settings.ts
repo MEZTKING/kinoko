@@ -10,9 +10,13 @@ export interface Settings {
   minMinutes: number;
   /** Count it once this share of the video has been reached. */
   threshold: number;
+  /** Spots you picked on a site's page that hold the show's name and the episode number. */
+  rules: Record<string, SiteRule>;
 }
 
-export const DEFAULTS: Settings = { enabled: true, kinokoUrl: "http://localhost:3000", paused: [], minMinutes: 5, threshold: 0.85 };
+export interface SiteRule { title?: string; episode?: string }
+
+export const DEFAULTS: Settings = { enabled: true, kinokoUrl: "http://localhost:3000", paused: [], minMinutes: 5, threshold: 0.85, rules: {} };
 
 export async function getSettings(): Promise<Settings> {
   const { settings } = await chrome.storage.local.get("settings");
@@ -30,6 +34,8 @@ export const hostOf = (url: string) => {
 export type Msg =
   | { type: "watched"; info: Partial<Scrobble> | null; duration: number; url: string }
   | { type: "pageInfo" }
+  | { type: "pick" }
+  | { type: "saveFromPage"; edit: Partial<Scrobble> }
   | { type: "status" }
   | { type: "pull" }
   | { type: "ack"; ids: string[] }

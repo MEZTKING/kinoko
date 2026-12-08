@@ -65,6 +65,12 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
         await add(await fromTab(tab.id, tab.url ?? msg.url, {}, (msg.info as Detected) ?? null, msg.duration));
         return null;
       }
+      case "saveFromPage": {
+        const tab = sender.tab;
+        if (!tab?.id) return null;
+        await add(await fromTab(tab.id, tab.url ?? "", msg.edit, null), true);
+        return null;
+      }
       case "saveNow": {
         const tab = await chrome.tabs.get(msg.tabId);
         await add(await fromTab(msg.tabId, tab.url ?? "", msg.edit ?? {}, null), true);

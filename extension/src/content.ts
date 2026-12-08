@@ -1,10 +1,14 @@
 // Runs in every page and frame. Watches <video> elements; when one is mostly played, reports what it
 // was. On the Kinoko site itself, hands the finished episodes over to the app.
-import { detect } from "./page";
+import { combine } from "../../src/lib/scrobble";
+import { detect, fromSelection } from "./page";
+import { openPicker } from "./picker";
 import { getSettings, originOf, type Msg, type Settings } from "./settings";
 
 let settings: Settings | null = null;
 const load = async () => { settings = await getSettings(); };
+/** Spots picked for this site with "Pick on page", if any. */
+const rule = () => settings?.rules?.[location.hostname.replace(/^www\./, "")];
 void load();
 chrome.storage.onChanged.addListener((c) => { if (c.settings) void load(); });
 
@@ -43,7 +47,7 @@ function tick() {
 
 function report(duration: number) {
   // Inside a player frame the page around it knows the title; the background script asks it.
-  const info = detect();
+  const info = detect(rule());
   const msg: Msg = { type: "watched", info, duration, url: location.href };
   chrome.runtime.sendMessage(msg).catch(() => {});
 }
@@ -51,7 +55,9 @@ function report(duration: number) {
 setInterval(tick, 1000);
 
 chrome.runtime.onMessage.addListener((msg: Msg, _sender, reply) => {
-  if (msg.type === "pageInfo") { reply(window === window.top ? detect() : null); return; }
+  // Highlighted text counts first: you chose it.
+  if (msg.type === "pageInfo") { reply(window === window.top ? combine(fromSelection(), detect(rule())) : null); return; }
+  if (msg.type === "pick" && window === window.top) void openPicker();
   if (msg.type === "deliver") void handOver();
 });
 
